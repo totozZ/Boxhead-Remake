@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Boxhead Remake · Forest Box</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #141414;
+      color: #eee;
+      display: grid;
+      place-items: center;
+      min-height: 100dvh;
+      font:
+        14px Arial,
+        sans-serif;
+    }
+    main {
+      width: min(95vw, calc((100dvh - 160px) * 4 / 3), 960px);
+      min-width: min(95vw, 360px);
+    }
+    header,
+    footer,
+    aside {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    h1,
+    b,
+    button,
+    strong {
+      font-family: Impact, 'Arial Black', sans-serif;
+      letter-spacing: 1px;
+    }
+    h1 {
+      font-size: clamp(24px, 4vw, 40px);
+      margin: 0;
+      line-height: 1;
+    }
+    em {
+      color: #ee392b;
+      font-style: normal;
+    }
+    header {
+      margin: 0 0 10px;
+      align-items: baseline;
+    }
+    section {
+      position: relative;
+      background: #252525;
+    }
+    canvas {
+      width: 100%;
+      display: block;
+    }
+    aside {
+      background: #080808;
+      padding: 9px 12px;
+      font-size: 17px;
+    }
+    i {
+      display: inline-block;
+      background: #482421;
+      width: clamp(50px, 15vw, 170px);
+      height: 12px;
+      margin-left: 7px;
+    }
+    span {
+      display: block;
+      background: #eb382b;
+      height: 100%;
+    }
+    footer {
+      color: #cacaca;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+    button {
+      background: #ee392b;
+      color: white;
+      border: none;
+      padding: 9px 19px;
+      font-size: 18px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #bc261c;
+    }
+    #panel {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      text-align: center;
+      justify-items: center;
+      gap: 10px;
+      background: #0004;
+    }
+    #panel[hidden] {
+      display: none;
+    }
+    strong {
+      font-size: 34px;
+      text-shadow: 2px 2px 1px black;
+    }
+  </style>
+  <main>
+    <header>
+      <h1>BOXHEAD <em>REMAKE</em></h1>
+      <b>12 / FOREST BOX</b>
+    </header>
+    <section>
+      <canvas
+        width="640"
+        height="480"
+        aria-label="Forest Box 游戏场景"
+      ></canvas>
+      <div id="panel">
+        <strong>LOADING</strong><button hidden>开始游戏</button>
+      </div>
+    </section>
+    <aside>
+      <b
+        >HP <i><span></span></i></b
+      ><b id="gun">PISTOL ∞</b><b id="score"></b><b id="kills">0 / 10</b>
+    </aside>
+    <footer>
+      方向键 / WASD 移动　空格 / 斜杠 射击　1 / 2 切枪　P 暂停　R 重开<output
+      ></output>
+    </footer>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</html>

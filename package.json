@@ -1,5 +1,5 @@
 {
-  "name": "boxhead-2play",
+  "name": "boxhead-remake",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -7,7 +7,11 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "extract": "python tools/extraction/extract.py",
+    "remake": "vite --config vite.remake.ts",
+    "build:remake": "tsc && vite build --config vite.remake.ts",
+    "replay": "node --experimental-transform-types tests/replay.mjs"
   },
   "dependencies": {
     "@ruffle-rs/ruffle": "^0.6.0",

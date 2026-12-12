@@ -1,0 +1,315 @@
+export type Pair = [number, number];
+export type Room = {
+  size: Pair;
+  start: Pair;
+  spawn: Pair[];
+  solids: [number, number, number, number][];
+};
+export type Input = {
+  x: number;
+  y: number;
+  fire: boolean;
+  held?: boolean;
+  weapon?: 1 | 2;
+};
+export const fps = 25;
+const directions = [
+  [1, 0],
+  [1, 1],
+  [0, 1],
+  [-1, 1],
+  [-1, 0],
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+];
+const direction = (x: number, y: number) =>
+  (Math.round((Math.atan2(y, x) * 4) / Math.PI) + 8) % 8;
+const speed = 0.02 * 1.1; // CUpgrades, level 1
+export class Actor {
+  hp = 100;
+  dir = 0;
+  action = 'Stand';
+  frame = 0;
+  wait = 0;
+  target?: Pair;
+  constructor(
+    public x: number,
+    public y: number,
+  ) {}
+  animate(action: string, rate: number) {
+    if (action !== this.action) this.frame = 0;
+    this.action = action;
+    this.frame += rate;
+  }
+}
+
+export class Game {
+  player: Actor;
+  enemies: Actor[] = [];
+  sounds: number[] = [];
+  ticks = 0;
+  kills = 0;
+  score = 0;
+  multiplier = 1;
+  best = 1;
+  private decay = 0;
+  weapon: 1 | 2 = 1;
+  ammo = 100;
+  remaining = 10;
+  cooldown = 0;
+  shot?: {
+    dir: number;
+    x: number;
+    y: number;
+    endX: number;
+    endY: number;
+    until: number;
+  };
+  private blocked = new Set<number>();
+  private distance = new Map<number, number>();
+  private goal = -1;
+  constructor(
+    readonly room: Room,
+    private seed = 12,
+  ) {
+    this.player = new Actor(...room.start);
+    this.player.hp = 200;
+    for (const [l, t, r, b] of room.solids)
+      for (let y = t; y < b; y++)
+        for (let x = l; x < r; x++) this.blocked.add(this.key(x, y));
+  }
+  get result() {
+    return this.player.hp <= 0
+      ? 'GAME OVER'
+      : this.kills === 10
+        ? 'ROOM CLEAR'
+        : '';
+  }
+  private key(x: number, y: number) {
+    return Math.floor(y) * this.room.size[0] + Math.floor(x);
+  }
+  private wall(x: number, y: number) {
+    return (
+      x < 0 ||
+      y < 0 ||
+      x >= this.room.size[0] ||
+      y >= this.room.size[1] ||
+      this.blocked.has(this.key(x, y))
+    );
+  }
+  private free(x: number, y: number) {
+    const r = 0.45 * 0.85;
+    return (
+      x >= 1 + r &&
+      y >= 1 + r &&
+      x <= this.room.size[0] - 1 - r &&
+      y <= this.room.size[1] - 1 - r &&
+      !this.wall(x - r, y - r) &&
+      !this.wall(x + r, y - r) &&
+      !this.wall(x - r, y + r) &&
+      !this.wall(x + r, y + r) &&
+      !this.enemies.some((z) => z.hp > 0 && Math.hypot(x - z.x, y - z.y) < 0.9)
+    );
+  }
+  // Shared distance field, rebuilt only when the player's cell changes.
+  private routes() {
+    const x = Math.floor(this.player.x),
+      y = Math.floor(this.player.y);
+    if (this.goal === this.key(x, y)) return;
+    this.goal = this.key(x, y);
+    this.distance.clear();
+    this.distance.set(this.goal, 0);
+    const queue: Pair[] = [[x, y]];
+    for (const [a, b] of queue) {
+      const cost = this.distance.get(this.key(a, b))! + 1;
+      for (const [dx, dy] of directions) {
+        const u = a + dx,
+          v = b + dy,
+          k = this.key(u, v);
+        if (
+          this.wall(u, v) ||
+          this.wall(a, v) ||
+          this.wall(u, b) ||
+          this.distance.has(k)
+        )
+          continue;
+        this.distance.set(k, cost);
+        queue.push([u, v]);
+      }
+    }
+  }
+  private spawn() {
+    this.seed = (Math.imul(1664525, this.seed) + 1013904223) >>> 0;
+    for (let i = 0; i < this.room.spawn.length; i++) {
+      const [x, y] = this.room.spawn[(this.seed + i) % this.room.spawn.length];
+      if (
+        this.enemies.some(
+          (z) => z.hp > 0 && this.key(z.x, z.y) === this.key(x, y),
+        )
+      )
+        continue;
+      this.enemies.push(new Actor(x + 0.5, y + 0.5));
+      this.remaining--;
+      break;
+    }
+  }
+  private setMultiplier(value: number) {
+    this.multiplier = Math.max(1, value);
+    this.best = Math.max(this.best, this.multiplier);
+    this.decay =
+      ((101 - Math.min(this.multiplier, 100)) ** 2.5 / 100000.00000000003) *
+        (fps * 3 - 3) +
+      3;
+  }
+  private fire() {
+    const p = this.player,
+      a = (p.dir * Math.PI) / 4;
+    const uzi = this.weapon === 2;
+    this.cooldown = uzi ? 4 : 8;
+    if (uzi) this.ammo--;
+    this.sounds.push(uzi ? 562 : 558);
+    for (let i = 0; i <= 200; i++) {
+      const x = p.x + Math.cos(a) * i * 0.04,
+        y = p.y + Math.sin(a) * i * 0.04;
+      const hit = this.enemies.find(
+        (z) => z.hp > 0 && Math.hypot(z.x - x, z.y - y) <= 0.45,
+      );
+      if (!this.wall(x, y) && !hit && i < 200) continue;
+      if (this.wall(x, y)) this.sounds.push(553);
+      else if (hit) {
+        this.sounds.push(547);
+        hit.hp -= uzi ? 35 : this.best >= 8 ? 52 : 26;
+        hit.wait = 0;
+        hit.frame = 0;
+        hit.animate(hit.hp <= 0 ? 'Dying' : 'HitFront', 0);
+        if (hit.hp <= 0) {
+          this.kills++;
+          this.setMultiplier(this.multiplier + 1);
+          this.score += 100 * this.multiplier;
+        }
+      }
+      this.shot = {
+        dir: p.dir,
+        x: p.x,
+        y: p.y,
+        endX: x,
+        endY: y,
+        until: this.ticks + 2,
+      };
+      break;
+    }
+  }
+  private pursue(z: Actor) {
+    const p = this.player;
+    if (z.hp <= 0) {
+      if (z.action === 'Dying' && (z.frame += 0.34) >= 5) {
+        z.animate('Dead', 0);
+        this.sounds.push(539);
+      }
+      return;
+    }
+    if (z.action === 'HitFront' && (z.frame += 0.34) < 2) return;
+    if (z.wait > 0) {
+      z.wait--;
+      return;
+    }
+    const x = Math.floor(z.x),
+      y = Math.floor(z.y);
+    const dx = Math.floor(p.x) - x,
+      dy = Math.floor(p.y) - y;
+    if (z.action === 'Zombie_Attack') {
+      if ((z.frame += 0.3 * speed * 25 * 1.5) >= 4) {
+        const [u, v] = directions[z.dir];
+        if (dx === u && dy === v) {
+          p.hp = Math.max(0, p.hp - 50);
+          this.sounds.push(540);
+        }
+        z.animate('Zombie_Stand', 0);
+        z.wait = 10;
+      }
+      return;
+    }
+    if (
+      Math.abs(dx) <= 1 &&
+      Math.abs(dy) <= 1 &&
+      !this.wall(x + dx, y) &&
+      !this.wall(x, y + dy)
+    ) {
+      z.target = undefined;
+      z.dir = direction(dx, dy);
+      z.animate('Zombie_Attack', 0);
+      this.sounds.push(546);
+      return;
+    }
+    if (!z.target) {
+      let best = Infinity;
+      for (const [u, v] of directions) {
+        const a = x + u,
+          b = y + v;
+        if (this.wall(a, b) || this.wall(a, y) || this.wall(x, b)) continue;
+        const cost =
+          (this.distance.get(this.key(a, b)) ?? Infinity) +
+          Math.hypot(dx - u, dy - v) * 0.01;
+        if (
+          cost >= best ||
+          this.enemies.some(
+            (other) =>
+              other !== z &&
+              other.hp > 0 &&
+              ((other.target?.[0] === a + 0.5 && other.target[1] === b + 0.5) ||
+                this.key(other.x, other.y) === this.key(a, b)),
+          )
+        )
+          continue;
+        best = cost;
+        z.target = [a + 0.5, b + 0.5];
+      }
+    }
+    if (!z.target) return;
+    const u = z.target[0] - z.x,
+      v = z.target[1] - z.y,
+      d = Math.hypot(u, v);
+    z.dir = direction(u, v);
+    z.animate('Zombie_Walk', 0.34);
+    if (d <= speed) {
+      [z.x, z.y] = z.target;
+      z.target = undefined;
+    } else {
+      z.x += (speed * u) / d;
+      z.y += (speed * v) / d;
+    }
+  }
+  step(input: Input) {
+    this.sounds.length = 0;
+    if (this.result) {
+      if (this.player.hp <= 0 && this.player.action !== 'Dead') {
+        this.player.animate('Dying', 0.34);
+        if (this.player.frame >= 5) this.player.animate('Dead', 0);
+      }
+      for (const z of this.enemies) if (z.hp <= 0) this.pursue(z);
+      this.shot = undefined;
+      return;
+    }
+    this.ticks++;
+    const p = this.player,
+      { x, y, fire } = input;
+    p.hp = Math.min(200, p.hp + 200 / (fps * 30));
+    if (x || y) p.dir = direction(x, y);
+    const oldX = p.x,
+      oldY = p.y;
+    if (this.free(p.x + x * 0.16, p.y)) p.x += x * 0.16;
+    if (this.free(p.x, p.y + y * 0.16)) p.y += y * 0.16;
+    p.animate(oldX === p.x && oldY === p.y ? 'Stand' : 'Walk', 0.32);
+    if (this.cooldown) this.cooldown--;
+    if (this.shot && this.shot.until <= this.ticks) this.shot = undefined;
+    if (this.multiplier > 1 && this.decay-- < 0)
+      this.setMultiplier(this.multiplier - 1);
+    if (input.weapon === 1 || this.ammo === 0) this.weapon = 1;
+    if (input.weapon === 2 && this.best >= 5 && this.ammo > 0) this.weapon = 2;
+    if ((fire || (input.held && this.best >= 3)) && !this.cooldown) this.fire();
+    if (this.remaining && this.ticks % 26 === 0) this.spawn();
+    this.routes();
+    for (const z of this.enemies) this.pursue(z);
+  }
+}

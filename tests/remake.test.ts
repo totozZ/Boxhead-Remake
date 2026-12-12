@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import { Actor, Game, Room } from '../src/remake/core';
+
+const room: Room = {
+  size: [30, 30],
+  start: [10.5, 10.5],
+  spawn: [[0, 10]],
+  solids: [],
+};
+const idle = { x: 0, y: 0, fire: false };
+function advance(g: Game, n: number) {
+  for (let i = 0; i < n; i++) g.step(idle);
+}
+describe('single room', () => {
+  it('moves four cells per axis per second and retains direction', () => {
+    const g = new Game(room);
+    for (let i = 0; i < 25; i++) g.step({ x: 1, y: -1, fire: false });
+    g.step(idle);
+    expect(g.player.x).toBeCloseTo(14.5);
+    expect(g.player.y).toBeCloseTo(6.5);
+    expect(g.player.dir).toBe(7);
+    expect(g.enemies).toHaveLength(1);
+  });
+  it('stops movement and shots at the same wall', () => {
+    const g = new Game({ ...room, solids: [[12, 9, 13, 12]] });
+    const z = new Actor(14.5, 10.5);
+    g.enemies.push(z);
+    g.step({ ...idle, fire: true });
+    expect(g.shot?.endX).toBeCloseTo(12, 1);
+    expect(g.sounds).toEqual([558, 553]);
+    expect(z.hp).toBe(100);
+    for (let i = 0; i < 16; i++) g.step({ ...idle, x: 1 });
+    expect(g.player.x).toBeLessThan(12 - 0.45 * 0.85);
+    expect(g.player.x).toBeGreaterThan(11.4);
+  });
+  it('selects the first target, honors cooldown and requires a new press', () => {
+    const g = new Game(room);
+    const near = new Actor(13, 10.5),
+      far = new Actor(16, 10.5);
+    g.enemies.push(far, near);
+    g.step({ ...idle, fire: true });
+    expect(near.hp).toBe(74);
+    for (let i = 0; i < 7; i++) g.step({ ...idle, fire: true });
+    expect(near.hp).toBe(74);
+    g.step({ ...idle, held: true });
+    expect(near.hp).toBe(74);
+    for (let i = 0; i < 3; i++) {
+      g.step({ ...idle, fire: true });
+      advance(g, 7);
+    }
+    expect(g.score).toBe(200);
+    expect(far.hp).toBe(100);
+    expect(near.action).toBe('Dying');
+    advance(g, 80);
+    expect(near.action).toBe('Dead');
+    expect(g.multiplier).toBe(1);
+  });
+  it('keeps upgrades after the multiplier falls', () => {
+    const g = new Game(room);
+    g.step({ ...idle, weapon: 2 });
+    expect(g.weapon).toBe(1);
+    for (let i = 0; i < 4; i++) {
+      const z = new Actor(13, 10.5);
+      z.hp = 26;
+      g.enemies.push(z);
+      g.step({ ...idle, fire: i < 2, held: true });
+      advance(g, 7);
+    }
+    expect(g.best).toBe(5);
+    advance(g, 90);
+    expect(g.multiplier).toBeLessThan(5);
+    g.step({ ...idle, weapon: 2, held: true });
+    expect(g.ammo).toBe(99);
+    expect(g.sounds).toContain(562);
+    expect(g.cooldown).toBe(4);
+  });
+  it('waits for attack animation, then deals damage and regenerates', () => {
+    const g = new Game(room);
+    g.enemies.push(new Actor(11.5, 10.5));
+    advance(g, 17);
+    expect(g.player.hp).toBe(200);
+    g.step(idle);
+    expect(g.player.hp).toBe(150);
+    g.step(idle);
+    expect(g.player.hp).toBeCloseTo(150 + 200 / 750);
+  });
+});

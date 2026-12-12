@@ -1,0 +1,243 @@
+import type { Actor, Game, Room, Pair } from './core';
+
+type Model = {
+  Empty: boolean;
+  PEdge?: number[][];
+  Shadow?: number[][];
+  Shape_vList: number[][];
+  Shape_Material: string[];
+  Shape_Brightness: number[];
+  Shape_Matrix: (
+    | { a: number; b: number; c: number; d: number; tx: number; ty: number }
+    | 0
+  )[];
+};
+type Clip = {
+  frames: { Models: Record<string, Model> }[][];
+  sequence: number[];
+};
+type Xsi = {
+  clips: Record<string, Clip>;
+  materials: Record<string, { mColor?: number }>;
+};
+type Scene = Room & {
+  floor: [string, [number, number, number, number, number, number], Pair][];
+  blocks: Pair[];
+};
+type Context = CanvasRenderingContext2D;
+const path = '/remake-assets/';
+async function json<T>(name: string): Promise<T> {
+  const response = await fetch(path + name + '.json');
+  if (!response.ok) throw Error(name);
+  return response.json();
+}
+
+export async function load() {
+  const [room, xsi, manifest] = await Promise.all([
+    json<Scene>('room'),
+    json<Xsi>('xsi'),
+    json<{ files: Record<string, string>; symbols: Record<string, string> }>(
+      'manifest',
+    ),
+  ]);
+  const images: Record<string, HTMLImageElement> = {};
+  const audio: Record<number, HTMLAudioElement> = {};
+  await Promise.all(
+    Object.entries(manifest.files).map(async ([id, file]) => {
+      if (file.endsWith('.wav')) {
+        audio[+id] = new Audio(path + file);
+        return;
+      }
+      const img = new Image();
+      img.src = path + file;
+      await img.decode();
+      images[id] = img;
+      if (manifest.symbols[id]) images[manifest.symbols[id]] = img;
+    }),
+  );
+  return { room, xsi, images, audio };
+}
+type Assets = Awaited<ReturnType<typeof load>>;
+function surface(w: number, h: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  return canvas.getContext('2d')!;
+}
+function polygon(c: Context, points: number[]) {
+  c.beginPath();
+  c.moveTo(points[0], points[1]);
+  for (let i = 2; i < points.length; i += 2) c.lineTo(points[i], points[i + 1]);
+}
+const swat: Record<string, number> = {
+  Bandana: 51,
+  Cloth: 51,
+  LowerArm: 51,
+  UpperArm: 51,
+  Hand: 0,
+};
+const zombie: Record<string, number> = {
+  Bandana: 11584734,
+  LowerArm: 11584734,
+  UpperArm: 16777215,
+  Hand: 11584734,
+};
+
+export class Renderer {
+  private floor: Context;
+  private cache = new Map<string, HTMLCanvasElement>();
+  constructor(
+    private c: Context,
+    private assets: Assets,
+  ) {
+    const { room, images } = assets;
+    const f = (this.floor = surface(room.size[0] * 32, room.size[1] * 32));
+    for (const [id, m, origin] of room.floor) {
+      f.save();
+      f.transform(...m);
+      f.drawImage(images[id], ...origin);
+      f.restore();
+    }
+    for (const [x, y] of room.blocks) f.drawImage(images[121], x - 45, y - 59);
+  }
+  private sprite(actor: Actor, player: boolean, weapon: number) {
+    const {
+      xsi: { clips, materials },
+      images,
+    } = this.assets;
+    const name = actor.action;
+    const group = player
+      ? actor.hp <= 0
+        ? 'Player_'
+        : weapon === 1
+          ? 'Player_Handgun_'
+          : 'Player_UZI_'
+      : 'Zombie_';
+    const clip = clips[group + name];
+    const dir =
+      Math.round((actor.dir * clip.frames.length) / 8) % clip.frames.length;
+    const frame = clip.sequence[Math.floor(actor.frame) % clip.sequence.length];
+    const key = [group, name, dir, frame].join('/');
+    const existing = this.cache.get(key);
+    if (existing) return existing;
+    const base = clips['Player_' + name].frames[dir][frame].Models;
+    const overlay = clip.frames[dir][frame].Models;
+    const skin = player
+      ? clips['Player_Alternate1_' + name].frames[dir][frame].Models
+      : overlay;
+    const models: Model[] = [];
+    for (const id of Object.keys(overlay).reverse()) {
+      if (
+        ['Body_Front', 'Body_Back', 'GunPosition_Right'].includes(id) ||
+        (!player && id === 'Weapon_Right')
+      )
+        continue;
+      const part =
+        skin[id] && !skin[id].Empty
+          ? skin[id]
+          : overlay[id].Empty
+            ? base[id]
+            : overlay[id];
+      if (part && !part.Empty) models.push(part);
+    }
+    const c = surface(128, 128);
+    c.translate(64, 80);
+    c.scale(0.35, 0.35);
+    c.globalAlpha = 0.18;
+    for (const part of models)
+      for (const points of part.Shadow ?? []) {
+        polygon(c, points);
+        c.fill();
+      }
+    c.globalAlpha = 1;
+    c.lineWidth = 2;
+    c.lineJoin = 'round';
+    for (const part of models) {
+      for (const points of part.PEdge ?? []) {
+        polygon(c, points);
+        c.stroke();
+      }
+      part.Shape_vList.forEach((points, i) => {
+        polygon(c, points);
+        const mat = part.Shape_Material[i],
+          m = part.Shape_Matrix[i];
+        const texture =
+          images[
+            mat.startsWith('Body_')
+              ? (player ? 'Swat_' : 'Zombie_') + mat
+              : mat + '_MC'
+          ];
+        if (m && texture) {
+          const pattern = c.createPattern(texture, 'repeat')!;
+          pattern.setTransform(new DOMMatrix([m.a, m.b, m.c, m.d, m.tx, m.ty]));
+          c.fillStyle = pattern;
+        } else {
+          const value =
+            (player ? swat : zombie)[mat] ?? materials[mat]?.mColor ?? 0;
+          c.fillStyle = '#' + value.toString(16).padStart(6, '0');
+        }
+        c.fill();
+        const shade = part.Shape_Brightness[i];
+        if (shade) {
+          c.fillStyle = shade > 0 ? 'white' : 'black';
+          c.globalAlpha = Math.min(1, Math.abs(shade) * 0.5);
+          c.fill();
+          c.globalAlpha = 1;
+        }
+      });
+    }
+    this.cache.set(key, c.canvas);
+    return c.canvas;
+  }
+  draw(game: Game) {
+    const { player: p, enemies, shot } = game,
+      { images, room } = this.assets;
+    const c = this.c;
+    const x = Math.max(
+      32,
+      Math.min(this.floor.canvas.width - 672, Math.round(p.x * 32) - 320),
+    );
+    const y = Math.max(
+      32,
+      Math.min(this.floor.canvas.height - 512, Math.round(p.y * 32) - 240),
+    );
+    c.save();
+    c.translate(-x, -y);
+    c.drawImage(this.floor.canvas, 0, 0);
+    for (const z of enemies)
+      if (z.hp <= 0) c.drawImage(images[594], z.x * 32 - 30, z.y * 32 - 27);
+    const layers = [...enemies, p].map((a) => ({
+      depth: a.hp <= 0 ? -1 : a.y * 32,
+      draw: () =>
+        c.drawImage(
+          this.sprite(a, a === p, game.weapon),
+          Math.round(a.x * 32) - 64,
+          Math.round(a.y * 32) - 80,
+        ),
+    }));
+    for (const [bx, by] of room.blocks)
+      layers.push({
+        depth: by,
+        draw: () => c.drawImage(images[123], bx - 32, by - 59),
+      });
+    for (const l of layers.sort((a, b) => a.depth - b.depth)) l.draw();
+    if (shot) {
+      const a = (shot.dir * Math.PI) / 4;
+      const sx = shot.x * 32 + 27 * Math.cos(a) - 11 * Math.sin(a),
+        sy = shot.y * 32 - 22 + 19 * Math.sin(a) + 7 * Math.cos(a);
+      c.strokeStyle = '#fffacacc';
+      c.lineWidth = 2;
+      if (Math.hypot(shot.endX - shot.x, shot.endY - shot.y) > 0.95) {
+        c.beginPath();
+        c.moveTo(sx, sy);
+        c.lineTo(shot.endX * 32, shot.endY * 32 - 22);
+        c.stroke();
+      }
+      c.fillStyle = '#fff4a6';
+      c.beginPath();
+      c.arc(sx, sy, 4, 0, 2 * Math.PI);
+      c.fill();
+    }
+    c.restore();
+  }
+}

@@ -1,0 +1,101 @@
+"""Local-only FFDec 26.2.1 extraction. Never execute decompiled ActionScript."""
+from pathlib import Path
+import json, re, shutil, subprocess
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / ".local/web/remake-assets"
+TMP = ROOT / ".local"
+OUT.mkdir(parents=True, exist_ok=True)
+TMP.mkdir(exist_ok=True)
+
+
+def ffdec(*args):
+    subprocess.run(["java", "-jar", "tools/ffdec/ffdec-cli.jar", *args],
+                   check=True, cwd=ROOT, stdout=subprocess.DEVNULL)
+
+
+def save(name, data):
+    (OUT / (name + ".json")).write_text(json.dumps(data, separators=(",", ":")), encoding="utf8")
+
+
+ffdec("-swf2xml", "Boxhead_2Play.swf", TMP / "game.xml")
+tags = ET.parse(TMP / "game.xml").find("tags")
+names = {i.text: n.text for x in tags if x.get("type") == "ExportAssetsTag"
+         for i, n in zip(x[0], x[1])}
+sprites = {x.get("spriteId"): x[0] for x in tags if x.get("type") == "DefineSpriteTag"}
+bounds = {x.get("shapeId"): x.find("shapeBounds") for x in tags if x.get("shapeId")}
+images = [67, 69, 121, 123, 594, 692, 694, 696, 698, 701, 703, 705, 707, 749, 750, 751]
+sounds = [539, 540, 546, 547, 553, 558, 562]
+ffdec("-selectid", ",".join(map(str, images + sounds)), "-format",
+      "sprite:png,shape:png,sound:wav", "-export", "sprite,shape,sound", TMP / "out", "Boxhead_2Play.swf")
+files = {}
+for i in images + sounds:
+    ext = "png" if i in images else "wav"
+    pattern = f"sprites/DefineSprite_{i}/1.png" if i in images else f"sounds/{i}_*.wav"
+    if i in images and str(i) in names:
+        pattern = f"sprites/DefineSprite_{i}_*/1.png"
+    if i == 121:
+        pattern = "shapes/121.png"
+    src, = (TMP / "out").glob(pattern)
+    files[str(i)] = f"{i}.{ext}"
+    shutil.copyfile(src, OUT / files[str(i)])
+
+
+def placements(symbol):
+    for item in sprites[symbol]:
+        if item.get("characterId"):
+            m = item.find("matrix")
+            yield item.get("characterId"), [float(m.get("scaleX", 1)), float(m.get("rotateSkew0", 0)),
+                float(m.get("rotateSkew1", 0)), float(m.get("scaleY", 1)),
+                int(m.get("translateX")) / 20, int(m.get("translateY")) / 20]
+
+
+def rect(shape, m):
+    b = bounds[shape]
+    return [m[4+i] + int(b.get(axis + end)) * m[3*i] / 20
+            for end in ("min", "max") for i, axis in enumerate("XY")]
+
+
+room = dict(floor=[], blocks=[], spawn=[], solids=[])
+collision = rect("73", dict(placements("124"))["74"])
+for key, matrix in placements("125"):
+    x, y = matrix[4:]
+    if key in ("67", "69"):
+        room["floor"].append([key, matrix, rect(str(int(key)-1), [1,0,0,1,0,0])[:2]])
+    elif key == "124":
+        assert matrix[:4] == [1,0,0,1]
+        room["blocks"].append([x,y])
+        room["solids"].append([round((v + (x,y)[i%2])/32) for i,v in enumerate(collision)])
+    elif key == "85":
+        room["spawn"].append([int(x//32), int(y//32)])
+    elif key == "82":
+        room["start"] = [int(x//32)+.5,int(y//32)+.5]
+    elif key == "98":
+        room["size"] = [round(v/32) for v in rect("97",matrix)[2:]]
+assert room["size"] == [40,33] and len(room["blocks"]) == 48 and len(room["spawn"]) == 46
+save("room", room)
+
+# Only parse arrays and object literals. Keep model insertion order for Flash depth.
+def literal(value):
+    return json.loads(re.sub(r'([{,])([A-Za-z_][\w]*):', r'\1"\2":', value))
+
+
+source, = (ROOT / "decompiled_clean/scripts").glob("DefineSprite_755_*/frame_1/DoAction.as")
+materials, raw, clips = {}, {}, {}
+for line in source.read_text(encoding="utf8").splitlines():
+    if line.startswith("var mRotations = "):
+        rotations = literal(line.split(" = ")[1][:-1])
+    elif line.startswith("var mMaterials = "):
+        materials.update(literal(line.split(" = ")[1][:-1]))
+    elif " = {mRotations:" in line:
+        raw[line.split()[1]] = rotations
+    elif line.startswith("mItems.push("):
+        item = literal(re.sub(r'mXSI:(\w+)', r'mXSI:"\1"', line[12:-2]))
+        data = raw[item["mXSI"]]
+        clips[item["mGroupID"] + "_" + item["mAnimID"]] = dict(
+            frames=data, sequence=item.get("mFrameSquence", list(range(len(data[0])))))
+save("xsi", dict(clips=clips, materials=materials))
+save("manifest", dict(symbols=names, files=files, room=125, xsi=755,
+    animations={k: [len(v["frames"]),v["sequence"]] for k,v in clips.items()}))
+print(len(names), "symbols,", len(clips), "animations,", len(files), "media files")

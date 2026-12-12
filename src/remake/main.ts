@@ -1,0 +1,133 @@
+import { Game, fps } from './core';
+import { load, Renderer } from './render';
+
+const panel = document.querySelector<HTMLElement>('#panel')!;
+const title = document.querySelector('strong')!;
+const button = document.querySelector('button')!;
+const hp = document.querySelector('span')!;
+const kills = document.querySelector('#kills')!;
+const status = document.querySelector('output')!;
+const canvas = document.querySelector('canvas')!;
+
+async function boot() {
+  const assets = await load();
+  const renderer = new Renderer(canvas.getContext('2d')!, assets);
+  let game = new Game(assets.room);
+  let running = false,
+    fire = false,
+    previous = 0,
+    elapsed = 0;
+  const keys = new Set<string>();
+  const pressed = new Set<string>();
+  let weapon: 1 | 2 | undefined;
+  function clear() {
+    keys.clear();
+    pressed.clear();
+    fire = false;
+    weapon = undefined;
+  }
+  function show(label: string, action: string) {
+    running = false;
+    clear();
+    panel.hidden = false;
+    title.textContent = label;
+    button.hidden = false;
+    button.textContent = action;
+  }
+  function start(reset = false) {
+    if (reset || game.result) game = new Game(assets.room);
+    previous = performance.now();
+    elapsed = 0;
+    running = true;
+    panel.hidden = true;
+  }
+  button.onclick = () => start();
+  window.onblur = () => {
+    if (running) show('PAUSED', '继续游戏');
+  };
+  window.onkeyup = (e) => keys.delete(e.code);
+  window.onkeydown = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.code;
+    if (k.startsWith('Arrow') || k === 'Space' || k === 'Slash')
+      e.preventDefault();
+    if (e.repeat) return;
+    if (k === 'KeyR') {
+      clear();
+      start(true);
+      return;
+    }
+    if (k === 'KeyP' && running) {
+      show('PAUSED', '继续游戏');
+      return;
+    }
+    if (!running) {
+      if (k === 'Enter' || k === 'KeyP' || k === 'Space') start();
+      return;
+    }
+    keys.add(k);
+    pressed.add(k);
+    if (k === 'Digit1') weapon = 1;
+    if (k === 'Digit2') weapon = 2;
+    if (k === 'Period' || k === 'Comma') weapon = game.weapon === 1 ? 2 : 1;
+    if (k === 'Space' || k === 'Slash') fire = true;
+  };
+  const down = (a: string, b: string) =>
+    keys.has(a) || keys.has(b) || pressed.has(a) || pressed.has(b);
+  function draw() {
+    renderer.draw(game);
+    hp.style.width = game.player.hp / 2 + '%';
+    document.querySelector('#gun')!.textContent =
+      game.weapon === 2
+        ? 'UZI ' + game.ammo
+        : 'PISTOL ' +
+          (game.best >= 3 ? 'AUTO ' : '') +
+          '∞' +
+          (game.best >= 5 ? '   [2] UZI' : '');
+    document.querySelector('#score')!.textContent =
+      game.score + '  ×' + game.multiplier;
+    kills.textContent = game.kills + ' / 10';
+    status.textContent = 'WAVE 01  ·  ' + (game.ticks / fps).toFixed(1) + ' s';
+  }
+  let ending = 0;
+  function frame(now: number) {
+    if (running) {
+      if (game.ticks === 0) ending = 0;
+      elapsed += Math.max(0, Math.min(200, now - previous));
+      previous = now;
+      if (elapsed >= 1000 / fps) {
+        while (elapsed >= 1000 / fps) {
+          elapsed -= 1000 / fps;
+          game.step({
+            x: down('ArrowLeft', 'KeyA') ? -1 : +down('ArrowRight', 'KeyD'),
+            y: down('ArrowUp', 'KeyW') ? -1 : +down('ArrowDown', 'KeyS'),
+            fire,
+            held: down('Space', 'Slash'),
+            weapon,
+          });
+          weapon = undefined;
+          pressed.clear();
+          if (game.result) ending++;
+          fire = false;
+          for (const id of game.sounds) {
+            const sound = assets.audio[id];
+            sound.currentTime = 0;
+            sound.play().catch(() => {
+              status.title = '音频播放被阻止';
+            });
+          }
+        }
+        draw();
+        if (ending >= 16) show(game.result, '重新开始');
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  draw();
+  show('', '开始游戏');
+  requestAnimationFrame(frame);
+}
+boot().catch((error) => {
+  title.textContent = '资源加载失败，请先运行 npm run extract';
+  console.error(error);
+});
