@@ -180,7 +180,9 @@ export class Game {
     until: number;
   };
   private blocked = new Set<number>();
-  private distance = new Map<number, number>();
+  private readonly distance: Float64Array;
+  private readonly neighbors: Int32Array;
+  private readonly queue: Int32Array;
   private goal = -1;
   constructor(
     readonly room: Room,
@@ -194,11 +196,31 @@ export class Game {
       available: 0,
     }));
     this.player = new Actor(...room.start, 'player');
+    // Clip overhanging scenery before flattening coordinates into row indices.
     for (const [l, t, r, b] of room.solids)
-      // Clip overhanging scenery before flattening coordinates into row indices.
       for (let y = Math.max(0, t); y < Math.min(b, room.size[1]); y++)
         for (let x = Math.max(0, l); x < Math.min(r, room.size[0]); x++)
           this.blocked.add(this.key(x, y));
+
+    // Only static walls affect the distance field. Actor reservations are
+    // checked separately in pursue(), so they never invalidate these edges.
+    const [width, height] = room.size;
+    const cells = width * height;
+    this.distance = new Float64Array(cells);
+    this.queue = new Int32Array(cells);
+    this.neighbors = new Int32Array(cells * directions.length).fill(-1);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (this.wall(x, y)) continue;
+        let offset = this.key(x, y) * directions.length;
+        for (const [dx, dy] of directions) {
+          const a = x + dx,
+            b = y + dy;
+          if (!this.wall(a, b) && !this.wall(a, y) && !this.wall(x, b))
+            this.neighbors[offset++] = this.key(a, b);
+        }
+      }
+    }
   }
   get result() {
     return this.player.hp <= 0 ? 'GAME OVER' : '';
@@ -357,24 +379,21 @@ export class Game {
       y = Math.floor(this.player.y);
     if (this.goal === this.key(x, y)) return;
     this.goal = this.key(x, y);
-    this.distance.clear();
-    this.distance.set(this.goal, 0);
-    const queue: Pair[] = [[x, y]];
-    for (const [a, b] of queue) {
-      const cost = this.distance.get(this.key(a, b))! + 1;
-      for (const [dx, dy] of directions) {
-        const u = a + dx,
-          v = b + dy,
-          k = this.key(u, v);
-        if (
-          this.wall(u, v) ||
-          this.wall(a, v) ||
-          this.wall(u, b) ||
-          this.distance.has(k)
-        )
-          continue;
-        this.distance.set(k, cost);
-        queue.push([u, v]);
+    const { distance, neighbors, queue } = this;
+    distance.fill(Infinity);
+    distance[this.goal] = 0;
+    queue[0] = this.goal;
+    let end = 1;
+    for (let head = 0; head < end; head++) {
+      const cell = queue[head];
+      const cost = distance[cell] + 1;
+      const start = cell * directions.length;
+      for (let i = start; i < start + directions.length; i++) {
+        const next = neighbors[i];
+        if (next === -1) break;
+        if (distance[next] !== Infinity) continue;
+        distance[next] = cost;
+        queue[end++] = next;
       }
     }
   }
@@ -726,8 +745,7 @@ export class Game {
         )
           continue;
         const cost =
-          (this.distance.get(this.key(a, b)) ?? Infinity) +
-          Math.hypot(dx - u, dy - v) * 0.01;
+          this.distance[this.key(a, b)] + Math.hypot(dx - u, dy - v) * 0.01;
         if (
           cost >= best ||
           this.enemies.some(

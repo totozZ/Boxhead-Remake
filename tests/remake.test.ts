@@ -12,6 +12,30 @@ function advance(g: Game, n: number) {
   for (let i = 0; i < n; i++) g.step(idle);
 }
 describe('single room', () => {
+  it('does not connect diagonal regions through a sealed corner', () => {
+    const g = new Game({
+      ...room,
+      solids: [
+        [0, 10, 10, 11],
+        [10, 0, 11, 10],
+      ],
+    });
+    const z = new Actor(8.5, 8.5);
+    g.enemies.push(z);
+    advance(g, 10);
+    expect(z.target).toBeUndefined();
+    expect([z.x, z.y]).toEqual([8.5, 8.5]);
+  });
+  it('rebuilds routes when the player crosses a cell boundary', () => {
+    const g = new Game({ ...room, start: [10.95, 10.5] });
+    const z = new Actor(10.5, 6.5);
+    g.enemies.push(z);
+    g.step(idle);
+    expect(z.target).toEqual([10.5, 7.5]);
+    z.target = undefined;
+    g.step({ ...idle, x: 1 });
+    expect(z.target).toEqual([11.5, 7.5]);
+  });
   it('does not wrap overhanging walls into the next row', () => {
     const g = new Game({
       ...room,
