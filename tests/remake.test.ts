@@ -128,3 +128,16 @@ describe('wave progression', () => {
     expect(g.score).toBe(200);
   });
 });
+
+it('retains the firing pose while the player turns on the following tick', () => {
+  const g = new Game(room);
+  g.step({ ...idle, fire: true, y: -1 });
+  const shot = g.shot!;
+  expect(shot).toMatchObject({ action: 'Walk', dir: 6, weapon: 1 });
+  g.step({ ...idle, x: -1 });
+  expect(g.player.dir).toBe(4);
+  expect(g.shot?.dir).toBe(6);
+  expect(g.shot?.frame).not.toBe(g.player.frame);
+  g.step(idle);
+  expect(g.shot).toBeUndefined();
+});

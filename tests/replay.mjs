@@ -1,3 +1,5 @@
+import { flashPosition } from '../src/remake/render.ts';
+import xsi from '../.local/web/remake-assets/xsi.json' with { type: 'json' };
 import { forestInput } from './forest-input.ts';
 import assert from 'node:assert/strict';
 import { Game } from '../src/remake/core.ts';
@@ -29,4 +31,44 @@ console.log('Wave 2 first spawn at tick', game.ticks);
 console.log(
   'Forest Box: defeat at tick 785, clear at tick 1249, score',
   game.score,
+);
+
+// Compare projected positions with independent polygon markers in the SWF.
+let largestError = 0,
+  checked = 0;
+for (const weapon of [1, 2]) {
+  for (const action of ['Stand', 'Walk']) {
+    const clip =
+      xsi.clips[(weapon === 1 ? 'Player_Handgun_' : 'Player_UZI_') + action];
+    for (const [index, frames] of clip.frames.entries()) {
+      for (const [frame, raw] of clip.sequence.entries()) {
+        const [x, y] = flashPosition(xsi.clips, {
+          weapon,
+          action,
+          frame,
+          dir: (index * 8) / clip.frames.length,
+          x: 0,
+          y: 0,
+        });
+        const points = frames[raw].Models.GunPosition_Right.Shape_vList.flat();
+        function center(axis) {
+          const coords = points.filter((_, i) => i % 2 === axis);
+          return (coords.reduce((a, b) => a + b, 0) * 0.35) / coords.length;
+        }
+        largestError = Math.max(
+          largestError,
+          Math.hypot(x - center(0), y - center(1)),
+        );
+        checked++;
+      }
+    }
+  }
+}
+assert.equal(checked, 160);
+assert.ok(largestError < 0.5);
+console.log(
+  'XSI flash positions:',
+  checked,
+  'max error in pixels:',
+  largestError,
 );

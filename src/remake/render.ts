@@ -1,7 +1,8 @@
-import { fps, type Actor, type Game, type Room, type Pair } from './core';
+import type { Actor, Game, Room, Pair } from './core';
 
 type Model = {
   Empty: boolean;
+  XSIInfo?: { vPosition: { mX: number; mY: number; mZ: number } };
   PEdge?: number[][];
   Shadow?: number[][];
   Shape_vList: number[][];
@@ -17,6 +18,7 @@ type Clip = {
   sequence: number[];
 };
 type Xsi = {
+  flash: Record<number, Pair>;
   clips: Record<string, Clip>;
   materials: Record<string, { mColor?: number }>;
 };
@@ -55,6 +57,8 @@ export async function load() {
       if (manifest.symbols[id]) images[manifest.symbols[id]] = img;
     }),
   );
+  if (!xsi.flash || !images[675] || !images[677])
+    throw Error('Stale asset bundle');
   return { room, xsi, images, audio };
 }
 type Assets = Awaited<ReturnType<typeof load>>;
@@ -82,6 +86,28 @@ const zombie: Record<string, number> = {
   UpperArm: 16777215,
   Hand: 11584734,
 };
+
+function clipFrame(clip: Clip, pose: Pick<Actor, 'dir' | 'frame'>) {
+  const dir =
+    Math.round((pose.dir * clip.frames.length) / 8) % clip.frames.length;
+  const frame = clip.sequence[Math.floor(pose.frame) % clip.sequence.length];
+  return { dir, frame };
+}
+
+type Shot = NonNullable<Game['shot']>;
+export function flashPosition(clips: Xsi['clips'], shot: Shot): Pair {
+  const clip =
+    clips[
+      (shot.weapon === 1 ? 'Player_Handgun_' : 'Player_UZI_') + shot.action
+    ];
+  const { dir, frame } = clipFrame(clip, shot);
+  const v = clip.frames[dir][frame].Models.GunPosition_Right.XSIInfo!.vPosition;
+  // XSI_DI negates Z, then CThing_Position projects it with -sin(45°).
+  return [
+    shot.x * 32 + v.mX * 0.35,
+    shot.y * 32 + (v.mZ - v.mY) * Math.SQRT1_2 * 0.35,
+  ];
+}
 
 export class Renderer {
   private floor: Context;
@@ -114,9 +140,7 @@ export class Renderer {
           : 'Player_UZI_'
       : 'Zombie_';
     const clip = clips[group + name];
-    const dir =
-      Math.round((actor.dir * clip.frames.length) / 8) % clip.frames.length;
-    const frame = clip.sequence[Math.floor(actor.frame) % clip.sequence.length];
+    const { dir, frame } = clipFrame(clip, actor);
     const key = [group, name, dir, frame].join('/');
     const existing = this.cache.get(key);
     if (existing) return existing;
@@ -209,8 +233,7 @@ export class Renderer {
     const layers = [...enemies, p].map((a) => ({
       depth: a.hp <= 0 ? -1 : a.y * 32,
       draw: () => {
-        if (a !== p && a.action === 'Dead')
-          c.globalAlpha = Math.max(0, Math.min(1, a.corpseTicks / fps));
+        if (a !== p) c.globalAlpha = a.opacity;
         c.drawImage(
           this.sprite(a, a === p, game.weapon),
           Math.round(a.x * 32) - 64,
@@ -227,20 +250,35 @@ export class Renderer {
     for (const l of layers.sort((a, b) => a.depth - b.depth)) l.draw();
     if (shot) {
       const a = (shot.dir * Math.PI) / 4;
-      const sx = shot.x * 32 + 27 * Math.cos(a) - 11 * Math.sin(a),
-        sy = shot.y * 32 - 22 + 19 * Math.sin(a) + 7 * Math.cos(a);
-      c.strokeStyle = '#fffacacc';
-      c.lineWidth = 2;
-      if (Math.hypot(shot.endX - shot.x, shot.endY - shot.y) > 0.95) {
+      const { xsi } = this.assets;
+      const [sx, sy] = flashPosition(xsi.clips, shot);
+      const dx = Math.cos(a),
+        dy = Math.sin(a);
+      const ex = shot.endX * 32,
+        ey = shot.endY * 32 - 22;
+      if ((ex - sx) * dx + (ey - sy) * dy > 0) {
+        c.strokeStyle = '#fffacacc';
+        c.lineWidth = 2;
         c.beginPath();
         c.moveTo(sx, sy);
-        c.lineTo(shot.endX * 32, shot.endY * 32 - 22);
+        c.lineTo(ex, ey);
         c.stroke();
       }
-      c.fillStyle = '#fff4a6';
-      c.beginPath();
-      c.arc(sx, sy, 4, 0, 2 * Math.PI);
-      c.fill();
+      if (shot.until === game.ticks + 2) {
+        // CDrawPrimitive_MovieClip_OmniDirectional._Buffer, front then top.
+        c.save();
+        c.translate(sx, sy);
+        c.scale(1, 0.5);
+        if (Math.abs(dy) > 1e-6) {
+          c.save();
+          c.transform(-dy, dx, 0, 1, 0, 0);
+          c.drawImage(images[675], ...xsi.flash[675]);
+          c.restore();
+        }
+        c.rotate(a);
+        c.drawImage(images[677], ...xsi.flash[677]);
+        c.restore();
+      }
     }
     c.restore();
   }

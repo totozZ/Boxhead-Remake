@@ -25,7 +25,7 @@ names = {i.text: n.text for x in tags if x.get("type") == "ExportAssetsTag"
          for i, n in zip(x[0], x[1])}
 sprites = {x.get("spriteId"): x[0] for x in tags if x.get("type") == "DefineSpriteTag"}
 bounds = {x.get("shapeId"): x.find("shapeBounds") for x in tags if x.get("shapeId")}
-images = [67, 69, 121, 123, 594, 692, 694, 696, 698, 701, 703, 705, 707, 749, 750, 751]
+images = [67, 69, 121, 123, 594, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 749, 750, 751]
 sounds = [539, 540, 546, 547, 553, 558, 562]
 ffdec("-selectid", ",".join(map(str, images + sounds)), "-format",
       "sprite:png,shape:png,sound:wav", "-export", "sprite,shape,sound", TMP / "out", "Boxhead_2Play.swf")
@@ -86,6 +86,9 @@ materials, raw, clips = {}, {}, {}
 for line in source.read_text(encoding="utf8").splitlines():
     if line.startswith("var mRotations = "):
         rotations = literal(line.split(" = ")[1][:-1])
+    elif line.startswith("var mXSIInfo = "):
+        tilt = literal(line.split(" = ")[1][:-1])["mTilt"]
+        assert tilt == 45, "Recheck XSI projection before using this data"
     elif line.startswith("var mMaterials = "):
         materials.update(literal(line.split(" = ")[1][:-1]))
     elif " = {mRotations:" in line:
@@ -95,7 +98,14 @@ for line in source.read_text(encoding="utf8").splitlines():
         data = raw[item["mXSI"]]
         clips[item["mGroupID"] + "_" + item["mAnimID"]] = dict(
             frames=data, sequence=item.get("mFrameSquence", list(range(len(data[0])))))
-save("xsi", dict(clips=clips, materials=materials))
+# Both flash clips use the same two local shapes. The AS renderer replaces
+# the parent transforms at runtime, preserving these local image origins.
+flash = {}
+for key, _ in placements("678"):
+    shape, matrix = next(placements(key))
+    flash[key] = rect(shape, matrix)[:2]
+assert set(flash) == {"675", "677"}
+save("xsi", dict(clips=clips, materials=materials, flash=flash))
 save("manifest", dict(symbols=names, files=files, room=125, xsi=755,
     animations={k: [len(v["frames"]),v["sequence"]] for k,v in clips.items()}))
 print(len(names), "symbols,", len(clips), "animations,", len(files), "media files")

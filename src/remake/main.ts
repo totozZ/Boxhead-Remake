@@ -30,6 +30,7 @@ async function boot() {
   function show(label: string, action: string) {
     running = false;
     clear();
+    panel.classList.toggle('replay', !label && game.ticks > 0);
     panel.hidden = false;
     title.textContent = label;
     button.hidden = false;

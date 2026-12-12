@@ -49,6 +49,11 @@ export class Actor {
     public x: number,
     public y: number,
   ) {}
+  get opacity() {
+    return this.action === 'Dead'
+      ? Math.max(0, Math.min(1, this.corpseTicks / fps))
+      : 1;
+  }
   animate(action: string, rate: number) {
     if (action !== this.action) this.frame = 0;
     this.action = action;
@@ -75,6 +80,9 @@ export class Game {
   private spawnTimer = this.rules.spawnDelay;
   cooldown = 0;
   shot?: {
+    weapon: 1 | 2;
+    action: string;
+    frame: number;
     dir: number;
     x: number;
     y: number;
@@ -219,6 +227,9 @@ export class Game {
         }
       }
       this.shot = {
+        weapon: this.weapon,
+        action: p.action,
+        frame: p.frame,
         dir: p.dir,
         x: p.x,
         y: p.y,
