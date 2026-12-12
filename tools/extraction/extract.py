@@ -25,7 +25,7 @@ names = {i.text: n.text for x in tags if x.get("type") == "ExportAssetsTag"
          for i, n in zip(x[0], x[1])}
 sprites = {x.get("spriteId"): x[0] for x in tags if x.get("type") == "DefineSpriteTag"}
 bounds = {x.get("shapeId"): x.find("shapeBounds") for x in tags if x.get("shapeId")}
-images = [67, 69, 70, 72, 76, 78, 121, 123, 594, 595, 596, 597, 598, 645, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 716, 717, 718, 719, 749, 750, 751]
+images = [67, 69, 70, 72, 76, 78, 116, 118, 121, 123, 129, 131, 135, 137, 594, 595, 596, 597, 598, 645, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 716, 717, 718, 719, 749, 750, 751]
 sounds = [539, 540, 546, 547, 551, 553, 558, 562]
 ffdec("-selectid", ",".join(map(str, images + sounds + [590])), "-format",
       "sprite:png,shape:png,sound:wav", "-export", "sprite,shape,sound", TMP / "out", "Boxhead_2Play.swf")
@@ -69,9 +69,10 @@ assert inner_matrix == [1, 0, 0, 1, 0, 0]
 # Base, cover and collision all use the same local registration point.
 # 124 has a nested base sprite, while 75 and 79 use a shape directly.
 def obstacle(symbol):
-    parts = list(placements(symbol))
-    (base, bm), (cover, cm), (mask, mm) = parts
-    assert mask == "74"
+    # 138 puts the collision mask before the artwork.
+    parts = dict(placements(symbol))
+    mm = parts.pop("74")
+    (base, bm), (cover, cm) = parts.items()
     shape = base if base in bounds else next(placements(base))[0]
     top = next(placements(cover))[0]
     return dict(base=[int(base), *rect(shape, bm)[:2]],
@@ -79,8 +80,8 @@ def obstacle(symbol):
                 collision=rect("73", mm))
 
 
-obstacles = {key: obstacle(key) for key in ("75", "79", "124")}
-levels = {12: ("125", 48), 13: ("126", 199), 15: ("128", 44), 17: ("134", 85)}
+obstacles = {key: obstacle(key) for key in ("75", "79", "119", "124", "132", "138")}
+levels = {12: ("125", 48), 13: ("126", 199), 15: ("128", 44), 17: ("134", 85), 18: ("139", 37)}
 
 
 def scene(number, symbol, count):

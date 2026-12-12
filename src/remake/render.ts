@@ -67,8 +67,9 @@ export async function load(number = 12) {
   );
   if (
     room.number !== number ||
-    !images[70] ||
-    !images[78] ||
+    room.blocks.some(
+      ([, , base, cover]) => !images[base[0]] || !images[cover[0]],
+    ) ||
     !room.devilHands ||
     !room.devilSpawn ||
     !images[716] ||

@@ -17,6 +17,7 @@ async function boot() {
     [13, 'Tight 2'],
     [15, 'Thin Line'],
     [17, 'The Strips'],
+    [18, 'Big One'],
   ]);
   const requested = Number(new URLSearchParams(location.search).get('room'));
   const number = levels.has(requested) ? requested : 12;

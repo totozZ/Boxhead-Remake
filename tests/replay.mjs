@@ -128,6 +128,7 @@ for (const [id, count, death] of [
   [13, 199, 1309],
   [15, 44, 678],
   [17, 85, 753],
+  [18, 37, 2162],
 ]) {
   const map =
     id === 12
@@ -165,6 +166,17 @@ for (const [id, count, death] of [
     origins: room.origins,
     devilHands: room.devilHands,
   });
+  if (id === 18) {
+    assert.deepEqual(map.size, [87, 87]);
+    assert.equal(map.spawn.length, 164);
+    assert.equal(map.devilSpawn.length, 8);
+    assert.equal(map.pickups.length, 4);
+    assert.equal(seen.size, 6885);
+    const west = new Game(run.room);
+    for (let i = 0; i < 250; i++) west.step({ ...idle, x: -1 });
+    assert.ok(west.player.x >= 4 && west.player.x < 4.6);
+    assert.equal(west.player.y, 43.5);
+  }
   for (let i = 0; i < death; i++) run.step(idle);
   assert.equal(run.result, 'GAME OVER');
   assert.equal(run.ticks, death);
