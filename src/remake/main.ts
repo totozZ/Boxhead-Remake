@@ -5,6 +5,7 @@ import { load, Renderer } from './render';
 const panel = document.querySelector<HTMLElement>('#panel')!;
 const title = document.querySelector('strong')!;
 const button = document.querySelector('button')!;
+const spread = document.querySelector<HTMLInputElement>('#spread')!;
 const equalSpeed = document.querySelector<HTMLInputElement>('#equal-speed')!;
 const hp = document.querySelector('span')!;
 const kills = document.querySelector('#kills')!;
@@ -37,7 +38,9 @@ async function boot() {
     nav.append(link);
   }
   const renderer = new Renderer(canvas.getContext('2d')!, assets);
-  let game = new Game(assets.room);
+  const newGame = () =>
+    new Game(assets.room, 12, crypto.getRandomValues(new Uint32Array(1))[0]);
+  let game = newGame();
   let running = false,
     fire = false,
     previous = 0,
@@ -63,7 +66,7 @@ async function boot() {
   function start(reset = false) {
     if (reset || game.result) {
       lastVoice?.pause();
-      game = new Game(assets.room);
+      game = newGame();
       renderer.resetFloor();
     }
     previous = performance.now();
@@ -81,7 +84,12 @@ async function boot() {
     const k = e.code;
     if (!running && e.target instanceof HTMLAnchorElement && k === 'Enter')
       return;
-    if (!running && e.target === equalSpeed && k === 'Space') return;
+    if (
+      !running &&
+      (e.target === equalSpeed || e.target === spread) &&
+      k === 'Space'
+    )
+      return;
     if (k.startsWith('Arrow') || k === 'Space' || k === 'Slash')
       e.preventDefault();
     if (e.repeat) return;
@@ -144,6 +152,7 @@ async function boot() {
             x: down('ArrowLeft', 'KeyA') ? -1 : +down('ArrowRight', 'KeyD'),
             y: down('ArrowUp', 'KeyW') ? -1 : +down('ArrowDown', 'KeyS'),
             equalSpeed: equalSpeed.checked,
+            spread: spread.checked,
             fire,
             held: down('Space', 'Slash'),
             weapon,
@@ -175,9 +184,12 @@ async function boot() {
   if (import.meta.env.DEV && number === 12) {
     const tick = Number(new URLSearchParams(location.search).get('replay'));
     if (Number.isInteger(tick) && tick > 0 && tick <= 4000) {
+      const replaySpread =
+        new URLSearchParams(location.search).get('spread') === '1';
+      if (replaySpread) game = new Game(assets.room, 12, 0);
       const { forestInput } = await import('../../tests/forest-input');
       for (let i = 0; i < tick; i++) {
-        game.step(forestInput(i));
+        game.step({ ...forestInput(i), spread: replaySpread });
         renderer.stamp(game);
         if (i % 10 === 0) renderer.draw(game);
       }

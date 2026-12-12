@@ -232,7 +232,7 @@ describe('map and actor contacts', () => {
     });
     const z = new Actor(12.5, 12.5);
     g.enemies.push(z);
-    g.step({ x: 1, y: 1, fire: true });
+    g.step({ x: 1, y: 1, fire: true, spread: false });
     expect(z.hp).toBe(100);
     expect(g.shot?.endX).toBeCloseTo(11);
     expect(g.shot?.endY).toBeCloseTo(11);
@@ -242,7 +242,7 @@ describe('map and actor contacts', () => {
     const near = new Actor(13, 11.1),
       far = new Actor(14, 10.8);
     g.enemies.push(far, near);
-    g.step({ ...idle, fire: true });
+    g.step({ ...idle, fire: true, spread: false });
     expect(g.shot?.originX).toBeCloseTo(11.3);
     expect(near.hp).toBe(74);
     expect(far.hp).toBe(100);
@@ -502,4 +502,74 @@ describe('devil', () => {
     expect(g.enemies[0].kind).toBe('devil');
     expect(g.wave).toBe(2);
   });
+});
+
+describe('shot spread', () => {
+  for (const weapon of [1, 2] as const) {
+    function shoot(spread: boolean, offset: number) {
+      const g = new Game(room, 12, 1970);
+      g.best = 5;
+      const z = new Actor(17.5, 10.5 + offset);
+      g.enemies.push(z);
+      g.step({ ...idle, weapon, fire: true, spread });
+      return { g, z };
+    }
+    it('changes both hits and misses for slot ' + weapon, () => {
+      expect(shoot(false, -0.4).z.hp).toBeLessThan(100);
+      expect(shoot(true, -0.4).z.hp).toBe(100);
+      expect(shoot(false, 0.55).z.hp).toBe(100);
+      const { g, z } = shoot(true, 0.55);
+      expect(z.hp).toBeLessThan(100);
+      const shot = g.shot!;
+      expect(Math.hypot(shot.endX - 17.5, shot.endY - 11.05)).toBeCloseTo(0.45);
+      expect(shot.endY).toBeGreaterThan(shot.originY);
+    });
+    it(
+      'clips the angled tracer against the first wall for slot ' + weapon,
+      () => {
+        const g = new Game(
+          { ...room, start: [10.5, 10.9], solids: [[11, 11, 15, 12]] },
+          12,
+          1970,
+        );
+        g.best = 5;
+        const z = new Actor(17.5, 11.3);
+        g.enemies.push(z);
+        g.step({ ...idle, weapon, fire: true });
+        expect(g.shot!.endY).toBeCloseTo(11);
+        expect(g.shot!.endX).toBeLessThan(15);
+        expect(g.sounds).toContain(553);
+        expect(z.hp).toBe(100);
+      },
+    );
+    it(
+      'rolls once per shot, preserving direction, range and spawn order for slot ' +
+        weapon,
+      () => {
+        const g = new Game(room),
+          control = new Game(room);
+        g.best = control.best = 5;
+        const offsets: number[] = [];
+        for (let i = 0; i < 64; i++) {
+          g.step({ ...idle, weapon, held: true });
+          control.step(idle);
+          if (!g.shot || g.shot.until !== g.ticks + 2) continue;
+          const s = g.shot;
+          expect(s.dir).toBe(0);
+          expect(
+            Math.hypot(s.endX - s.originX, s.endY - s.originY),
+          ).toBeCloseTo(8);
+          const angle =
+            (Math.atan2(s.endY - s.originY, s.endX - s.originX) * 180) /
+            Math.PI;
+          expect(Math.abs(angle)).toBeLessThanOrEqual(weapon === 1 ? 2 : 4);
+          offsets.push(angle);
+        }
+        expect(new Set(offsets).size).toBe(weapon === 1 ? 8 : 16);
+        expect(Math.min(...offsets)).toBeLessThan(0);
+        expect(Math.max(...offsets)).toBeGreaterThan(0);
+        expect(g.enemies).toEqual(control.enemies);
+      },
+    );
+  }
 });

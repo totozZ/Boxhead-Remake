@@ -365,8 +365,10 @@ export class Renderer {
       const ex = sx + (shot.endX - shot.originX) * 32,
         ey = sy + (shot.endY - shot.originY) * 32;
       if ((ex - sx) * dx + (ey - sy) * dy > 0) {
-        c.strokeStyle = '#fffacacc';
-        c.lineWidth = 2;
+        // Use the collision endpoint for both frames. Fade without rerolling.
+        c.strokeStyle =
+          shot.until === game.ticks + 2 ? '#fffacacc' : '#fffaca77';
+        c.lineWidth = 1.5;
         c.beginPath();
         c.moveTo(sx, sy);
         c.lineTo(ex, ey);

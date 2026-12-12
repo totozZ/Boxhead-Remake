@@ -46,6 +46,7 @@ export function oldInput(i: number, previous = false) {
   return {
     x: dir === undefined ? 0 : Math.round(Math.cos(a)),
     y: dir === undefined ? 0 : Math.round(Math.sin(a)),
+    spread: false,
     fire: i <= (previous ? 1248 : 1192) && i % 8 === 0,
   };
 }
@@ -61,6 +62,7 @@ export function forestInput(i: number) {
         : i >= 132 && i < 242
           ? -1
           : 0,
+    spread: false,
     fire: i <= 2344 && i % 8 === 0,
   };
 }

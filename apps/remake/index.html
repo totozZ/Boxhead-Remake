@@ -102,6 +102,7 @@
       gap: 10px;
       background: #0004;
     }
+    .options { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
     #panel label {
       display: flex;
       align-items: center;
@@ -162,7 +163,10 @@
         <strong>LOADING</strong>
         <nav aria-label="选择地图并新开一局"></nav>
         <button hidden>开始游戏</button>
-        <label><input type="checkbox" id="equal-speed" />八方向等速</label>
+        <div class="options">
+          <label><input type="checkbox" id="equal-speed" />八方向等速</label>
+          <label><input type="checkbox" id="spread" checked />随机散射</label>
+        </div>
       </div>
     </section>
     <aside>

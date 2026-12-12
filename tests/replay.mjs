@@ -19,6 +19,13 @@ for (const [input, death, kills] of [
   assert.equal(run.ticks, death);
   assert.equal(run.kills, kills);
 }
+const scattered = new Game(room, 12, 0);
+for (let i = 0; i < 2337; i++)
+  scattered.step({ ...forestInput(i), spread: true });
+assert.equal(scattered.kills, 10);
+assert.equal(scattered.score, 2400);
+assert.equal(scattered.player.hp, 200);
+console.log('Forest Box with spread: clear 2337, score 2400');
 const game = new Game(room);
 for (let i = 0; i < 2345; i++) game.step(forestInput(i));
 assert.equal(game.result, '');

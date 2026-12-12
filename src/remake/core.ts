@@ -15,9 +15,12 @@ export type Input = {
   fire: boolean;
   held?: boolean;
   equalSpeed?: boolean;
+  spread?: boolean;
   weapon?: 1 | 2;
 };
 export const fps = 25;
+// Gameplay tuning in degrees, not values recovered from the Flash scripts.
+export const spreadDegrees = { 1: 2, 2: 4 } as const;
 const directions = [
   [1, 0],
   [1, 1],
@@ -188,6 +191,7 @@ export class Game {
   constructor(
     readonly room: Room,
     private seed = 12,
+    private spreadSeed = seed ^ 0x9e3779b9,
   ) {
     this.effectSeed = seed ^ 0x6a09e667;
     this.rewardSeed = seed;
@@ -527,12 +531,22 @@ export class Game {
     }
     return Infinity;
   }
-  private fire() {
+  private fire(spread: boolean) {
     const p = this.player;
     const [u, v] = directions[p.dir];
-    const length = Math.hypot(u, v),
-      dx = u / length,
+    const length = Math.hypot(u, v);
+    let dx = u / length,
       dy = v / length;
+    if (spread) {
+      // Draw exactly once per fired shot, independently of spawns and effects.
+      this.spreadSeed =
+        (Math.imul(1664525, this.spreadSeed) + 1013904223) >>> 0;
+      const offset =
+        (this.spreadSeed / 2 ** 31 - 1) * spreadDegrees[this.weapon];
+      const angle = ((p.dir * 45 + offset) * Math.PI) / 180;
+      dx = Math.cos(angle);
+      dy = Math.sin(angle);
+    }
     const offsets = this.room.origins?.[this.weapon + '/' + p.action]?.[p.dir];
     const [ox, oy] = offsets?.[Math.floor(p.frame) % offsets.length] ?? [0, 0];
     const startX = p.x + ox,
@@ -816,7 +830,7 @@ export class Game {
         if (input.weapon === 2 && this.best >= 5 && this.ammo > 0)
           this.weapon = 2;
         if ((fire || (input.held && this.best >= 3)) && !this.cooldown)
-          this.fire();
+          this.fire(input.spread !== false);
       }
     }
     if (this.multikill && this.multikillTimer-- < 0) this.multikill = 0;
