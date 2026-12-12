@@ -1,52 +1,63 @@
 import { flashPosition } from '../src/remake/render.ts';
 import xsi from '../.local/web/remake-assets/xsi.json' with { type: 'json' };
-import { forestInput } from './forest-input.ts';
+import { forestInput, oldInput } from './forest-input.ts';
 import assert from 'node:assert/strict';
 import { Game } from '../src/remake/core.ts';
 import room from '../.local/web/remake-assets/room.json' with { type: 'json' };
 
-const still = new Game(room);
-for (let i = 0; i < 785; i++) still.step({ x: 0, y: 0, fire: false });
-assert.equal(still.result, 'GAME OVER');
-assert.equal(still.ticks, 785);
-
-assert.ok(room.origins);
-const previous = new Game(room);
-for (let i = 0; i <= 1248; i++) previous.step(forestInput(i, true));
-assert.equal(previous.kills, 8);
-assert.equal(previous.score, 2600);
-const game = new Game(room);
-for (let i = 0; i <= 1192; i++) game.step(forestInput(i));
-assert.equal(game.result, '');
-assert.equal(game.waveKills, game.rules.total);
-assert.equal(game.score, 3300);
-assert.equal(game.kills, 10);
-assert.equal(game.ticks, 1193);
 const idle = { x: 0, y: 0, fire: false };
+assert.ok(room.origins);
+for (const [input, death, kills] of [
+  [() => idle, 859, 0],
+  [(i) => oldInput(i, true), 1143, 5],
+  [(i) => oldInput(i), 1137, 4],
+]) {
+  const run = new Game(room);
+  for (let i = 0; i < death; i++) run.step(input(i));
+  assert.equal(run.result, 'GAME OVER');
+  assert.equal(run.ticks, death);
+  assert.equal(run.kills, kills);
+}
+const game = new Game(room);
+for (let i = 0; i < 2345; i++) game.step(forestInput(i));
+assert.equal(game.result, '');
+assert.equal(game.kills, 10);
+assert.equal(game.waveKills, game.rules.total);
+assert.equal(game.score, 2100);
 for (let i = 0; i < 66; i++) game.step(idle);
 assert.equal(game.wave, 2);
 assert.equal(game.enemies.length, 0);
 assert.equal(game.remaining, 15);
-assert.equal(game.best, 5);
+assert.equal(game.best, 3);
 for (let i = 0; i < 25; i++) game.step(idle);
 assert.equal(game.enemies.length, 1);
 assert.equal(game.remaining, 14);
-assert.equal(game.score, 3300);
-assert.equal(game.ticks, 1284);
-console.log('Wave 2 first spawn at tick', game.ticks);
+assert.equal(game.score, 2100);
+assert.equal(game.ticks, 2436);
 console.log(
-  'Forest Box: defeat at tick 785, clear at tick 1193, score',
-  game.score,
+  'Forest Box: defeat 859, previous routes 1143/1137, clear 2345, wave 2 spawn 2436',
 );
 
-assert.equal(game.pickups.length, 5);
-for (let i = 1284; i < 1308; i++) game.step(forestInput(i));
-assert.equal(game.ammo, 99);
-game.step(forestInput(1308));
-assert.equal(game.ammo, 100);
-assert.ok(game.sounds.includes(551));
-assert.equal(game.pickups.filter((p) => p.available > game.ticks).length, 1);
-console.log('Supply collected at tick', game.ticks);
+// Isolate pickup timing from the combat route and unlock threshold.
+const supply = new Game(room);
+assert.equal(supply.pickups.length, 5);
+supply.best = 5;
+supply.player.x = 19.7;
+supply.player.y = 16.66;
+for (let i = 0; i < 25; i++) {
+  supply.step({
+    weapon: 2,
+    fire: i === 0,
+    x: i >= 8 ? -1 : 0,
+    y: i < 8 ? -1 : 0,
+  });
+  assert.equal(supply.ammo, i === 24 ? 100 : 99);
+}
+assert.ok(supply.sounds.includes(551));
+assert.equal(
+  supply.pickups.filter((p) => p.available > supply.ticks).length,
+  1,
+);
 
 // Compare projected positions with independent polygon markers in the SWF.
 let largestError = 0,

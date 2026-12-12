@@ -47,6 +47,14 @@ export class Actor {
   frame = 0;
   wait = 0;
   corpseTicks = 0;
+  impact?: {
+    dx: number;
+    dy: number;
+    ticks: number;
+    facing: number;
+    action: string;
+    frame: number;
+  };
   target?: Pair;
   constructor(
     public x: number,
@@ -84,7 +92,9 @@ export class Game {
   sounds: number[] = [];
   // Per-tick events. The renderer stamps these onto the floor exactly once.
   splats: { x: number; y: number; variant: number; rotation: number }[] = [];
-  playerHit?: { action: string; frame: number };
+  get playerHit() {
+    return this.player.impact;
+  }
   private effectSeed: number;
   private effectRandom() {
     this.effectSeed = (Math.imul(1664525, this.effectSeed) + 1013904223) >>> 0;
@@ -178,8 +188,7 @@ export class Game {
       this.blocked.has(this.key(x, y))
     );
   }
-  private mapFree(x: number, y: number) {
-    const r = 0.45 * 0.85;
+  private mapFree(x: number, y: number, r: number) {
     return (
       x >= 1 + r &&
       y >= 1 + r &&
@@ -191,15 +200,17 @@ export class Game {
       !this.wall(x + r, y + r)
     );
   }
-  private move(dx: number, dy: number) {
-    const p = this.player;
+  private move(dx: number, dy: number, p = this.player, impact = false) {
+    const r = impact ? 0.45 : 0.45 * 0.85;
     let x = p.x + dx,
       y = p.y + dy;
     // Resolve overlaps before the full move, then try X and Y separately.
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < (impact ? 1 : 3); pass++) {
       let changed = false;
-      for (const z of this.enemies) {
-        if (z.hp <= 0) continue;
+      const contacts =
+        p === this.player ? this.enemies : [this.player, ...this.enemies];
+      for (const z of contacts) {
+        if (z === p || z.hp <= 0) continue;
         const dist = Math.hypot(x - z.x, y - z.y);
         if (dist >= 0.9) continue;
         if (!dist) {
@@ -211,9 +222,9 @@ export class Game {
         y = z.y + ((y - z.y) * 0.9) / dist;
         changed = true;
       }
-      if (!this.mapFree(x, y)) {
-        if (this.mapFree(x, p.y)) y = p.y;
-        else if (this.mapFree(p.x, y)) x = p.x;
+      if (!this.mapFree(x, y, r)) {
+        if (this.mapFree(x, p.y, r)) y = p.y;
+        else if (this.mapFree(p.x, y, r)) x = p.x;
         else return;
         changed = true;
       }
@@ -221,6 +232,65 @@ export class Game {
     }
     p.x = x;
     p.y = y;
+  }
+  private hurt(
+    actor: Actor,
+    fromX: number,
+    fromY: number,
+    damage: number,
+    melee = false,
+  ) {
+    if (actor.hp <= 0) return;
+    actor.hp = Math.max(0, actor.hp - damage);
+    const dx = actor.x - fromX,
+      dy = actor.y - fromY;
+    const length = Math.hypot(dx, dy);
+    const strength = melee
+      ? Math.max(damage / 5 / 32 / 2, 0.3)
+      : Math.max(((damage / 5) * 2) / 32, 0.3);
+    let ticks = 1;
+    for (let speed = strength; speed >= 0.01; speed *= 0.65) ticks++;
+    const facing = actor.impact?.facing ?? actor.dir;
+    actor.target = undefined;
+    actor.wait = 0;
+    if (length) actor.dir = direction(-dx, -dy);
+    const action = this.hitPose();
+    actor.impact = {
+      dx: (dx / (length || 1)) * strength,
+      dy: (dy / (length || 1)) * strength,
+      ticks,
+      facing,
+      action,
+      frame: 0,
+    };
+    this.splat(actor);
+    if (actor !== this.player) {
+      actor.frame = 0;
+      actor.animate(actor.hp <= 0 ? 'Dying' : action, 0);
+      if (actor.hp <= 0) this.recordKill(actor);
+    } else if (actor.hp <= 0) actor.impact = undefined;
+  }
+  private advanceImpact(actor: Actor) {
+    const hit = actor.impact;
+    if (!hit) return false;
+    const { x, y } = actor;
+    this.move(hit.dx, hit.dy, actor, true);
+    hit.dx = (actor.x - x) * 0.65;
+    hit.dy = (actor.y - y) * 0.65;
+    if (actor.hp > 0) {
+      this.splat(actor);
+      hit.frame = Math.min(1, hit.frame + 0.34);
+      if (actor !== this.player) actor.frame = hit.frame;
+    }
+    if (--hit.ticks <= 0) {
+      actor.impact = undefined;
+      if (actor.hp > 0) {
+        actor.dir = hit.facing;
+        actor.wait = 3;
+        actor.animate(actor === this.player ? 'Stand' : 'Zombie_Stand', 0);
+      }
+    }
+    return true;
   }
   // Shared distance field, rebuilt only when the player's cell changes.
   private routes() {
@@ -411,12 +481,7 @@ export class Game {
     if (!hit && Number.isFinite(wall)) this.sounds.push(553);
     else if (hit) {
       this.sounds.push(547);
-      hit.hp -= uzi ? 35 : this.best >= 8 ? 52 : 26;
-      hit.wait = 0;
-      hit.frame = 0;
-      this.splat(hit);
-      hit.animate(hit.hp <= 0 ? 'Dying' : this.hitPose(), 0);
-      if (hit.hp <= 0) this.recordKill(hit);
+      this.hurt(hit, startX, startY, uzi ? 35 : this.best >= 8 ? 52 : 26);
     }
     this.shot = {
       weapon: this.weapon,
@@ -435,6 +500,7 @@ export class Game {
   private pursue(z: Actor) {
     const p = this.player;
     const { speed } = this.rules;
+    if (this.advanceImpact(z) && z.hp > 0) return;
     if (z.hp <= 0) {
       if (z.action === 'Dead') z.corpseTicks--;
       if (z.action === 'Dying') this.splat(z);
@@ -444,13 +510,6 @@ export class Game {
         this.sounds.push(539);
       }
       return;
-    }
-    if (z.action === 'HitFront' || z.action === 'HitRear') {
-      if ((z.frame += 0.34) < 2) {
-        this.splat(z);
-        return;
-      }
-      z.animate('Zombie_Stand', 0);
     }
     if (z.wait > 0) {
       z.wait--;
@@ -464,11 +523,8 @@ export class Game {
       if ((z.frame += 0.3 * speed * 25 * 1.5) >= 4) {
         const [u, v] = directions[z.dir];
         if (dx === u && dy === v) {
-          p.hp = Math.max(0, p.hp - 50);
+          this.hurt(p, z.x, z.y, 50, true);
           this.sounds.push(540);
-          this.splat(p);
-          this.playerHit =
-            p.hp > 0 ? { action: this.hitPose(), frame: 0 } : undefined;
         }
         z.animate('Zombie_Stand', 0);
         z.wait = 10;
@@ -528,8 +584,6 @@ export class Game {
   step(input: Input) {
     this.sounds.length = 0;
     this.splats.length = 0;
-    if (this.playerHit && (this.playerHit.frame += 0.34) >= 2)
-      this.playerHit = undefined;
     if (this.result) {
       if (this.player.hp <= 0 && this.player.action !== 'Dead') {
         this.splat(this.player);
@@ -543,21 +597,30 @@ export class Game {
     this.ticks++;
     const p = this.player,
       { x, y, fire } = input;
-    p.hp = Math.min(200, p.hp + 200 / (fps * 30));
-    if (x || y) p.dir = direction(x, y);
-    const oldX = p.x,
-      oldY = p.y;
-    // Classic AS2 ScaleN multiplies both axes independently.
-    const step = input.equalSpeed ? 0.16 / Math.max(1, Math.hypot(x, y)) : 0.16;
-    this.move(x * step, y * step);
-    p.animate(oldX === p.x && oldY === p.y ? 'Stand' : 'Walk', 0.32);
-    if (this.cooldown) this.cooldown--;
     if (this.shot && this.shot.until <= this.ticks) this.shot = undefined;
     if (this.multiplier > 1 && this.decay-- < 0)
       this.setMultiplier(this.multiplier - 1);
-    if (input.weapon === 1 || this.ammo === 0) this.weapon = 1;
-    if (input.weapon === 2 && this.best >= 5 && this.ammo > 0) this.weapon = 2;
-    if ((fire || (input.held && this.best >= 3)) && !this.cooldown) this.fire();
+    if (!this.advanceImpact(p)) {
+      if (p.wait > 0) p.wait--;
+      else {
+        p.hp = Math.min(200, p.hp + 200 / (fps * 30));
+        if (x || y) p.dir = direction(x, y);
+        const oldX = p.x,
+          oldY = p.y;
+        // Classic AS2 ScaleN multiplies both axes independently.
+        const step = input.equalSpeed
+          ? 0.16 / Math.max(1, Math.hypot(x, y))
+          : 0.16;
+        this.move(x * step, y * step);
+        p.animate(oldX === p.x && oldY === p.y ? 'Stand' : 'Walk', 0.32);
+        if (this.cooldown) this.cooldown--;
+        if (input.weapon === 1 || this.ammo === 0) this.weapon = 1;
+        if (input.weapon === 2 && this.best >= 5 && this.ammo > 0)
+          this.weapon = 2;
+        if ((fire || (input.held && this.best >= 3)) && !this.cooldown)
+          this.fire();
+      }
+    }
     if (this.multikill && this.multikillTimer-- < 0) this.multikill = 0;
     this.updatePickups();
     this.updateWave();

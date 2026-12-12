@@ -39,15 +39,7 @@ const current = new Map([
   [1165, 4],
   [1166, 6],
 ]);
-export function forestInput(i: number, previous = false) {
-  // Enter the supply cell after the first spawn of wave two.
-  if (!previous && i >= 1284 && i < 1309)
-    return {
-      weapon: 2 as const,
-      fire: i === 1284,
-      x: i >= 1292 ? -1 : 0,
-      y: i < 1292 ? -1 : 0,
-    };
+export function oldInput(i: number, previous = false) {
   const taps = previous ? legacy : current;
   const dir = taps.get(i);
   const a = ((dir ?? 0) * Math.PI) / 4;
@@ -55,5 +47,15 @@ export function forestInput(i: number, previous = false) {
     x: dir === undefined ? 0 : Math.round(Math.cos(a)),
     y: dir === undefined ? 0 : Math.round(Math.sin(a)),
     fire: i <= (previous ? 1248 : 1192) && i % 8 === 0,
+  };
+}
+
+// Take the west corridor and hold the northwest corner. All actions are
+// predetermined key presses, independent of enemy positions.
+export function forestInput(i: number) {
+  return {
+    x: i >= 12 && i < 132 ? -1 : i === 242 || i === 1700 ? 1 : 0,
+    y: i < 12 || i === 1300 || i === 1700 ? 1 : i >= 132 && i < 242 ? -1 : 0,
+    fire: i <= 2344 && i % 8 === 0,
   };
 }

@@ -142,7 +142,7 @@ async function boot() {
   }
   if (import.meta.env.DEV) {
     const tick = Number(new URLSearchParams(location.search).get('replay'));
-    if (Number.isInteger(tick) && tick > 0 && tick <= 1340) {
+    if (Number.isInteger(tick) && tick > 0 && tick <= 2600) {
       const { forestInput } = await import('../../tests/forest-input');
       for (let i = 0; i < tick; i++) {
         game.step(forestInput(i));

@@ -82,6 +82,8 @@ describe('single room', () => {
     g.step(idle);
     expect(g.player.hp).toBe(150);
     g.step(idle);
+    expect(g.player.hp).toBe(150);
+    advance(g, 12);
     expect(g.player.hp).toBeCloseTo(150 + 200 / 750);
   });
 });
@@ -301,27 +303,57 @@ describe('hit feedback', () => {
       reactions.add(z.action);
       for (const mark of g.splats) {
         variants.add(mark.variant);
-        expect(Math.abs(mark.x - z.x)).toBeLessThanOrEqual(0.25);
+        expect(
+          Math.min(Math.abs(mark.x - z.x), Math.abs(mark.x - 12.5)),
+        ).toBeLessThanOrEqual(0.25);
         expect(Math.abs(mark.y - z.y)).toBeLessThanOrEqual(0.25);
         expect(mark.rotation).toBeLessThan(3);
       }
-      advance(g, 6);
+      advance(g, 10);
       expect(g.splats).toHaveLength(0);
       expect(z.action).not.toMatch(/^Hit/);
     }
     expect(reactions).toEqual(new Set(['HitFront', 'HitRear']));
     expect(variants.size).toBeGreaterThan(1);
   });
-  it('ends the player reaction without changing movement or heading', () => {
+  it('locks input during knockback and restores control after three recovery ticks', () => {
     const g = new Game(room);
     g.enemies.push(new Actor(11.5, 10.5));
     advance(g, 18);
-    expect(g.playerHit?.action).toMatch(/^Hit(Front|Rear)$/);
-    expect(g.splats).toHaveLength(1);
-    g.step({ ...idle, x: -1, y: -1, equalSpeed: true });
-    expect(g.player.dir).toBe(5);
-    expect(g.player.x).toBeCloseTo(10.5 - 0.16 * Math.SQRT1_2);
-    advance(g, 5);
+    expect(g.playerHit?.ticks).toBe(9);
+    const input = { x: -1, y: -1, equalSpeed: true, fire: true };
+    g.step(input);
+    expect(g.player.x).toBeCloseTo(10.2);
+    expect(g.player.y).toBe(10.5);
+    g.step(input);
+    expect(g.player.x).toBeCloseTo(10.2 - 0.3 * 0.65);
+    for (let i = 0; i < 10; i++) g.step(input);
     expect(g.playerHit).toBeUndefined();
+    expect(g.shot).toBeUndefined();
+    expect(g.player.dir).toBe(0);
+    g.step(input);
+    expect(g.shot?.dir).toBe(5);
+  });
+  it('recovers without tunnelling through a wall', () => {
+    const g = new Game({ ...room, solids: [[9, 9, 10, 12]] });
+    g.enemies.push(new Actor(11.5, 10.5));
+    advance(g, 30);
+    expect(g.player.x).toBe(10.5);
+    expect(g.playerHit).toBeUndefined();
+    g.step({ ...idle, y: 1 });
+    expect(g.player.y).toBeCloseTo(10.66);
+  });
+  it('refreshes an interrupted enemy reaction without double scoring', () => {
+    const g = new Game(room);
+    const z = new Actor(12, 10.5);
+    g.enemies.push(z);
+    for (let i = 0; i < 4; i++) {
+      g.step({ ...idle, fire: true });
+      expect(z.impact?.ticks).toBe(9);
+      advance(g, 7);
+    }
+    expect(g.kills).toBe(1);
+    expect(g.score).toBe(200);
+    expect(z.x).toBeGreaterThan(14);
   });
 });
