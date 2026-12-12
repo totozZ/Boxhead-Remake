@@ -38,6 +38,28 @@ console.log(
   'Forest Box: defeat 859, previous routes 1143/1137, clear 2345, wave 2 spawn 2436',
 );
 
+assert.equal(game.waveTotal, 16);
+function playTo(tick) {
+  while (game.ticks < tick && !game.result) game.step(forestInput(game.ticks));
+  assert.equal(game.ticks, tick);
+}
+playTo(2659);
+assert.ok(!game.enemies.some((z) => z.kind === 'devil'));
+playTo(2660);
+const devil = game.enemies.find((z) => z.kind === 'devil');
+assert.equal(devil.hp, 1000);
+playTo(2702);
+assert.equal(game.fireballs.length, 0);
+playTo(2703);
+assert.equal(game.fireballs.length, 1);
+assert.equal(game.fireballs[0].x, devil.x + room.devilHands[devil.dir][0]);
+playTo(2716);
+assert.equal(game.fireballs.length, 2);
+assert.equal(game.player.hp, 200);
+playTo(2721);
+assert.equal(game.player.hp, 150);
+console.log('Devil: spawn 2660, fire 2703/2716, player hit by 2721');
+
 // Isolate pickup timing from the combat route and unlock threshold.
 const supply = new Game(room);
 assert.equal(supply.pickups.length, 5);

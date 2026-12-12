@@ -25,9 +25,9 @@ names = {i.text: n.text for x in tags if x.get("type") == "ExportAssetsTag"
          for i, n in zip(x[0], x[1])}
 sprites = {x.get("spriteId"): x[0] for x in tags if x.get("type") == "DefineSpriteTag"}
 bounds = {x.get("shapeId"): x.find("shapeBounds") for x in tags if x.get("shapeId")}
-images = [67, 69, 121, 123, 594, 595, 596, 597, 598, 645, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 749, 750, 751]
+images = [67, 69, 121, 123, 594, 595, 596, 597, 598, 645, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 716, 717, 718, 719, 749, 750, 751]
 sounds = [539, 540, 546, 547, 551, 553, 558, 562]
-ffdec("-selectid", ",".join(map(str, images + sounds)), "-format",
+ffdec("-selectid", ",".join(map(str, images + sounds + [590])), "-format",
       "sprite:png,shape:png,sound:wav", "-export", "sprite,shape,sound", TMP / "out", "Boxhead_2Play.swf")
 files = {}
 for i in images + sounds:
@@ -40,6 +40,12 @@ for i in images + sounds:
     src, = (TMP / "out").glob(pattern)
     files[str(i)] = f"{i}.{ext}"
     shutil.copyfile(src, OUT / files[str(i)])
+
+
+for frame in range(1, 17):
+    key = f"fireball-{frame - 1}"
+    files[key] = key + ".png"
+    shutil.copyfile(TMP / f"out/sprites/DefineSprite_590/{frame}.png", OUT / files[key])
 
 
 def placements(symbol):
@@ -60,7 +66,7 @@ def rect(shape, m):
 inner, outer_matrix = next(placements("645"))
 shape, inner_matrix = next(placements(inner))
 assert inner_matrix == [1, 0, 0, 1, 0, 0]
-room = dict(floor=[], blocks=[], spawn=[], solids=[], pickups=[],
+room = dict(floor=[], blocks=[], spawn=[], devilSpawn=[], solids=[], pickups=[],
             pickupOrigin=rect(shape, outer_matrix)[:2])
 collision = rect("73", dict(placements("124"))["74"])
 for key, matrix in placements("125"):
@@ -73,6 +79,8 @@ for key, matrix in placements("125"):
         room["solids"].append([round((v + (x,y)[i%2])/32) for i,v in enumerate(collision)])
     elif key == "85":
         room["spawn"].append([int(x//32), int(y//32)])
+    elif key == "88":
+        room["devilSpawn"].append([int(x//32), int(y//32)])
     elif key == "94":
         room["pickups"].append([int(x//32)+.5, int(y//32)+.5])
     elif key == "82":
@@ -120,6 +128,13 @@ for number, group in enumerate(["Handgun", "UZI"], 1):
             [origin(directions[d * len(directions) // 8][i]) for i in clip["sequence"]]
             for d in range(8)
         ]
+assert len(room["devilSpawn"]) == 6
+room["devilHands"] = []
+for frames in clips["Player_Devil_Attack"]["frames"]:
+    hands = [frames[3]["Models"]["Hand_" + side]["XSIInfo"]["vPosition"]
+             for side in ("Left", "Right")]
+    x, y, z = [sum(hand[axis] for hand in hands) * .42 / 64 for axis in ("mX", "mY", "mZ")]
+    room["devilHands"].append([x, -y * 0.5**0.5, -z])
 save("room", room)
 
 # Both flash clips use the same two local shapes. The AS renderer replaces

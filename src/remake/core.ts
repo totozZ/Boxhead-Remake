@@ -1,5 +1,7 @@
 export type Pair = [number, number];
 export type Room = {
+  devilSpawn?: Pair[];
+  devilHands?: [number, number, number][];
   pickups?: Pair[];
   origins?: Record<string, Pair[][]>;
   size: Pair;
@@ -40,7 +42,36 @@ export function waveRules(wave: number) {
   };
 }
 
+export function devilRules(wave: number) {
+  const level = Math.min(wave, 100);
+  let limit = 0;
+  // Match InitLists' repeated floating-point additions before flooring.
+  for (let i = 1; i < level && limit < 5; i++)
+    limit = i === 1 ? 1 : Math.min(5, limit + 0.3);
+  return {
+    total: level < 2 ? 0 : 1 + Math.floor((level - 2) / 4),
+    limit: Math.floor(limit),
+    spawnDelay: Math.max(25, 250 - level + 1),
+  };
+}
+
+type Fireball = {
+  owner: Actor;
+  x: number;
+  y: number;
+  height: number;
+  dx: number;
+  dy: number;
+  frame: number;
+};
+
 export class Actor {
+  attackDelay = 5;
+  aim = 0;
+  get radius() {
+    return this.kind === 'devil' ? 0.42 : 0.45;
+  }
+
   hp = 100;
   dir = 0;
   action = 'Stand';
@@ -59,7 +90,10 @@ export class Actor {
   constructor(
     public x: number,
     public y: number,
-  ) {}
+    readonly kind: 'player' | 'zombie' | 'devil' = 'zombie',
+  ) {
+    this.hp = kind === 'devil' ? 1000 : kind === 'player' ? 200 : 100;
+  }
   get opacity() {
     return this.action === 'Dead'
       ? Math.max(0, Math.min(1, this.corpseTicks / fps))
@@ -121,6 +155,13 @@ export class Game {
   ammo = 100;
   wave = 1;
   rules = waveRules(this.wave);
+  fireballs: Fireball[] = [];
+  private devils = devilRules(1);
+  private devilTimer = 0;
+  private devilRemaining = 0;
+  get waveTotal() {
+    return this.rules.total + this.devils.total;
+  }
   waveKills = 0;
   remaining = this.rules.total;
   private spawnTimer = this.rules.spawnDelay;
@@ -152,8 +193,7 @@ export class Game {
       y,
       available: 0,
     }));
-    this.player = new Actor(...room.start);
-    this.player.hp = 200;
+    this.player = new Actor(...room.start, 'player');
     for (const [l, t, r, b] of room.solids)
       for (let y = t; y < b; y++)
         for (let x = l; x < r; x++) this.blocked.add(this.key(x, y));
@@ -165,14 +205,29 @@ export class Game {
     // Keep corpses until the death animation and fade have completed.
     if (this.enemies.some((z) => z.corpseTicks < 0))
       this.enemies = this.enemies.filter((z) => z.corpseTicks >= 0);
-    if (!this.remaining && !this.enemies.length) {
+    if (!this.remaining && !this.devilRemaining && !this.enemies.length) {
       this.rules = waveRules(++this.wave);
+      if (this.room.devilSpawn?.length) this.devils = devilRules(this.wave);
+      this.devilTimer = this.devils.spawnDelay;
+      this.devilRemaining = this.devils.total;
       this.waveKills = 0;
       this.remaining = this.rules.total;
       this.spawnTimer = this.rules.spawnDelay;
       return;
     }
-    const alive = this.rules.total - this.remaining - this.waveKills;
+    const activeDevils = this.enemies.filter(
+      (z) => z.kind === 'devil' && z.hp > 0,
+    ).length;
+    const alive =
+      this.waveTotal -
+      this.remaining -
+      this.devilRemaining -
+      this.waveKills -
+      activeDevils;
+    if (this.devilRemaining && activeDevils < this.devils.limit) {
+      this.devilTimer -= this.remaining || alive ? 1 : 10;
+      if (this.devilTimer <= 0) this.spawn(true);
+    }
     if (this.remaining && alive < this.rules.limit && this.spawnTimer-- <= 0)
       this.spawn();
   }
@@ -201,7 +256,7 @@ export class Game {
     );
   }
   private move(dx: number, dy: number, p = this.player, impact = false) {
-    const r = impact ? 0.45 : 0.45 * 0.85;
+    const r = p.radius * (impact ? 1 : 0.85);
     let x = p.x + dx,
       y = p.y + dy;
     // Resolve overlaps before the full move, then try X and Y separately.
@@ -212,14 +267,15 @@ export class Game {
       for (const z of contacts) {
         if (z === p || z.hp <= 0) continue;
         const dist = Math.hypot(x - z.x, y - z.y);
-        if (dist >= 0.9) continue;
+        const gap = p.radius + z.radius;
+        if (dist >= gap) continue;
         if (!dist) {
           x = p.x;
           y = p.y;
           break;
         }
-        x = z.x + ((x - z.x) * 0.9) / dist;
-        y = z.y + ((y - z.y) * 0.9) / dist;
+        x = z.x + ((x - z.x) * gap) / dist;
+        y = z.y + ((y - z.y) * gap) / dist;
         changed = true;
       }
       if (!this.mapFree(x, y, r)) {
@@ -245,9 +301,10 @@ export class Game {
     const dx = actor.x - fromX,
       dy = actor.y - fromY;
     const length = Math.hypot(dx, dy);
+    const mass = actor.kind === 'devil' ? 5 : actor === this.player ? 2 : 1;
     const strength = melee
       ? Math.max(damage / 5 / 32 / 2, 0.3)
-      : Math.max(((damage / 5) * 2) / 32, 0.3);
+      : Math.max(((damage / 5) * 2) / 32 / mass, 0.3);
     let ticks = 1;
     for (let speed = strength; speed >= 0.01; speed *= 0.65) ticks++;
     const facing = actor.impact?.facing ?? actor.dir;
@@ -287,7 +344,7 @@ export class Game {
       if (actor.hp > 0) {
         actor.dir = hit.facing;
         actor.wait = 3;
-        actor.animate(actor === this.player ? 'Stand' : 'Zombie_Stand', 0);
+        actor.animate(actor.kind !== 'zombie' ? 'Stand' : 'Zombie_Stand', 0);
       }
     }
     return true;
@@ -319,17 +376,25 @@ export class Game {
       }
     }
   }
-  private spawn() {
+  private spawn(devil = false) {
+    const points = devil ? this.room.devilSpawn! : this.room.spawn;
     this.seed = (Math.imul(1664525, this.seed) + 1013904223) >>> 0;
-    for (let i = 0; i < this.room.spawn.length; i++) {
-      const [x, y] = this.room.spawn[(this.seed + i) % this.room.spawn.length];
+    for (let i = 0; i < points.length; i++) {
+      const [x, y] = points[(this.seed + i) % points.length];
       if (
         this.enemies.some(
           (z) => z.hp > 0 && this.key(z.x, z.y) === this.key(x, y),
         )
       )
         continue;
-      this.enemies.push(new Actor(x + 0.5, y + 0.5));
+      this.enemies.push(
+        new Actor(x + 0.5, y + 0.5, devil ? 'devil' : 'zombie'),
+      );
+      if (devil) {
+        this.devilRemaining--;
+        this.devilTimer = this.devils.spawnDelay;
+        return;
+      }
       this.remaining--;
       this.spawnTimer = this.rules.spawnDelay;
       break;
@@ -344,9 +409,10 @@ export class Game {
     this.kills++;
     this.waveKills++;
     this.setMultiplier(this.multiplier + 1);
-    this.score += 100 * this.multiplier;
-    this.multikillTimer = comboTicks(++this.multikill) / 6;
-    if (this.multikill % 5 === 0 && !this.wall(z.x, z.y)) {
+    const devil = z.kind === 'devil';
+    this.score += (devil ? 1000 : 100) * this.multiplier;
+    if (!devil) this.multikillTimer = comboTicks(++this.multikill) / 6;
+    if ((devil || this.multikill % 5 === 0) && !this.wall(z.x, z.y)) {
       this.pickups.push({
         x: Math.floor(z.x) + 0.5,
         y: Math.floor(z.y) + 0.5,
@@ -458,7 +524,7 @@ export class Game {
         ry = z.y - startY;
       const along = rx * dx + ry * dy,
         side = rx * dy - ry * dx;
-      const chord = 0.45 ** 2 - side ** 2;
+      const chord = z.radius ** 2 - side ** 2;
       if (chord <= 0) continue;
       const half = Math.sqrt(chord);
       if (along + half < 0) continue;
@@ -497,9 +563,109 @@ export class Game {
       until: this.ticks + 2,
     };
   }
+  private devilAttack(z: Actor, speed: number) {
+    if (z.action === 'Devil_Attack') {
+      const before = z.frame;
+      z.frame += Math.min(0.2 * speed * fps * 1.5, 1);
+      if (before < 3 && z.frame >= 3) {
+        const dx = Math.cos(z.aim),
+          dy = Math.sin(z.aim);
+        const [ox, oy, height] = this.room.devilHands?.[z.dir] ?? [
+          dx * 0.63,
+          dy * 0.63,
+          0.84,
+        ];
+        if (this.wallDistance(z.x, z.y, ox, oy, 1) > 1)
+          this.fireballs.push({
+            owner: z,
+            x: z.x + ox,
+            y: z.y + oy,
+            height,
+            dx: dx * 0.15,
+            dy: dy * 0.15,
+            frame: 0,
+          });
+      }
+      if (z.frame >= 4) z.animate('Stand', 0);
+      return true;
+    }
+    const dx = this.player.x - z.x,
+      dy = this.player.y - z.y,
+      d = Math.hypot(dx, dy);
+    if (z.attackDelay > 0) z.attackDelay--;
+    else if (d <= 5 && this.wallDistance(z.x, z.y, dx, dy, 1) > 1) {
+      const blocked = this.enemies.some((other) => {
+        if (other === z || other.kind !== 'devil' || other.hp <= 0)
+          return false;
+        const x = other.x - z.x,
+          y = other.y - z.y,
+          t = (x * dx + y * dy) / (d * d);
+        return (
+          t > 0 &&
+          t < 1 &&
+          Math.hypot(x - t * dx, y - t * dy) < other.radius + 0.1
+        );
+      });
+      if (!blocked) {
+        z.target = undefined;
+        const facing = direction(dx, dy);
+        if (z.dir !== facing) {
+          z.dir = facing;
+          z.animate('Stand', 0);
+        } else {
+          z.aim = Math.atan2(dy, dx);
+          z.animate('Devil_Attack', 0);
+        }
+        return true;
+      }
+    }
+    if (d < 1) {
+      z.dir = direction(dx, dy);
+      z.animate('Stand', 0);
+      return true;
+    }
+    return false;
+  }
+  private advanceFireballs() {
+    if (!this.fireballs.length) return;
+    const actors = [this.player, ...this.enemies];
+    this.fireballs = this.fireballs.filter((ball) => {
+      ball.dx *= 1.02;
+      ball.dy *= 1.02;
+      // Sweep in short increments so accelerating shots cannot skip a cell.
+      const steps = Math.ceil(Math.hypot(ball.dx, ball.dy) / 0.1);
+      for (let i = 0; i < steps; i++) {
+        const x = ball.x + ball.dx / steps,
+          y = ball.y + ball.dy / steps;
+        // Entry lanes are walkable for enemies even outside the player boundary.
+        if (
+          this.wall(x - 0.25, y - 0.25) ||
+          this.wall(x + 0.25, y - 0.25) ||
+          this.wall(x - 0.25, y + 0.25) ||
+          this.wall(x + 0.25, y + 0.25)
+        )
+          return false;
+        const hits = actors.filter(
+          (a) =>
+            a !== ball.owner &&
+            a.hp > 0 &&
+            Math.hypot(a.x - x, a.y - y) <= a.radius + 0.25,
+        );
+        if (hits.length) {
+          for (const a of hits) this.hurt(a, ball.x, ball.y, 50);
+          return false;
+        }
+        ball.x = x;
+        ball.y = y;
+      }
+      ball.frame = (ball.frame + 1) % 16;
+      return true;
+    });
+  }
   private pursue(z: Actor) {
     const p = this.player;
-    const { speed } = this.rules;
+    const devil = z.kind === 'devil';
+    const speed = this.rules.speed * (devil ? 2 : 1);
     if (this.advanceImpact(z) && z.hp > 0) return;
     if (z.hp <= 0) {
       if (z.action === 'Dead') z.corpseTicks--;
@@ -519,6 +685,7 @@ export class Game {
       y = Math.floor(z.y);
     const dx = Math.floor(p.x) - x,
       dy = Math.floor(p.y) - y;
+    if (devil && this.devilAttack(z, speed)) return;
     if (z.action === 'Zombie_Attack') {
       if ((z.frame += 0.3 * speed * 25 * 1.5) >= 4) {
         const [u, v] = directions[z.dir];
@@ -532,6 +699,7 @@ export class Game {
       return;
     }
     if (
+      !devil &&
       Math.abs(dx) <= 1 &&
       Math.abs(dy) <= 1 &&
       !this.wall(x + dx, y) &&
@@ -548,7 +716,13 @@ export class Game {
       for (const [u, v] of directions) {
         const a = x + u,
           b = y + v;
-        if (this.wall(a, b) || this.wall(a, y) || this.wall(x, b)) continue;
+        if (
+          (devil && this.key(a, b) === this.goal) ||
+          this.wall(a, b) ||
+          this.wall(a, y) ||
+          this.wall(x, b)
+        )
+          continue;
         const cost =
           (this.distance.get(this.key(a, b)) ?? Infinity) +
           Math.hypot(dx - u, dy - v) * 0.01;
@@ -572,7 +746,7 @@ export class Game {
       v = z.target[1] - z.y,
       d = Math.hypot(u, v);
     z.dir = direction(u, v);
-    z.animate('Zombie_Walk', 0.34);
+    z.animate(devil ? 'Walk' : 'Zombie_Walk', 0.34);
     if (d <= speed) {
       [z.x, z.y] = z.target;
       z.target = undefined;
@@ -625,6 +799,7 @@ export class Game {
     this.updatePickups();
     this.updateWave();
     this.routes();
+    this.advanceFireballs();
     for (const z of this.enemies) this.pursue(z);
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Actor, Game, Room, waveRules } from '../src/remake/core';
+import { Actor, Game, Room, waveRules, devilRules } from '../src/remake/core';
 
 const room: Room = {
   size: [30, 30],
@@ -355,5 +355,85 @@ describe('hit feedback', () => {
     expect(g.kills).toBe(1);
     expect(g.score).toBe(200);
     expect(z.x).toBeGreaterThan(14);
+  });
+});
+
+describe('devil', () => {
+  it('uses a separate spawn schedule and live cap', () => {
+    expect(devilRules(1).limit).toBe(0);
+    expect(devilRules(2)).toEqual({ total: 1, limit: 1, spawnDelay: 249 });
+    expect(devilRules(5).total).toBe(1);
+    expect(devilRules(6).total).toBe(2);
+    expect(devilRules(101)).toEqual({ total: 25, limit: 5, spawnDelay: 151 });
+  });
+  function encounter(solids: Room['solids'] = []) {
+    const g = new Game({ ...room, solids });
+    const boss = new Actor(6.5, 10.5, 'devil');
+    g.enemies.push(boss);
+    return { g, boss };
+  }
+  it('locks aim during windup and accelerates the released shot', () => {
+    const { g, boss } = encounter();
+    advance(g, 6);
+    expect(boss.action).toBe('Devil_Attack');
+    for (let i = 0; i < 10; i++) g.step({ ...idle, y: 1 });
+    expect(g.fireballs).toHaveLength(1);
+    const ball = g.fireballs[0];
+    expect(ball.dy).toBe(0);
+    g.step(idle);
+    expect(ball.dx).toBeCloseTo(0.153);
+    advance(g, 19);
+    expect(g.player.hp).toBe(200);
+  });
+  it('blocks sight through walls and through other devils', () => {
+    for (const solid of [true, false]) {
+      const { g, boss } = encounter(solid ? [[8, 8, 9, 13]] : []);
+      if (!solid) {
+        const other = new Actor(8.5, 10.5, 'devil');
+        other.wait = 50;
+        g.enemies.push(other);
+      }
+      advance(g, 18);
+      expect(boss.action).not.toBe('Devil_Attack');
+      expect(g.fireballs).toHaveLength(0);
+    }
+  });
+  it('can hit a zombie between the devil and the player', () => {
+    const { g } = encounter();
+    const z = new Actor(8.5, 10.5);
+    z.wait = 50;
+    g.enemies.push(z);
+    advance(g, 22);
+    expect(z.hp).toBe(50);
+    expect(g.player.hp).toBe(200);
+    expect(g.fireballs).toHaveLength(0);
+  });
+  it('interrupts windup and drops one timed reward on death', () => {
+    const { g, boss } = encounter();
+    advance(g, 6);
+    g.player.dir = 4;
+    g.step({ ...idle, fire: true });
+    expect(boss.hp).toBe(974);
+    expect(boss.impact).toBeDefined();
+    advance(g, 9);
+    expect(g.fireballs).toHaveLength(0);
+    boss.hp = 26;
+    g.step({ ...idle, fire: true });
+    expect(g.score).toBe(2000);
+    expect(g.pickups).toHaveLength(1);
+    expect(g.pickups[0].expires).toBe(g.ticks + 251);
+  });
+  it('waits for pending devils when zombies are cleared early', () => {
+    const g = new Game({ ...room, devilSpawn: [[0, 10]] });
+    g.remaining = 0;
+    g.step(idle);
+    expect(g.waveTotal).toBe(16);
+    g.remaining = 0;
+    g.waveKills = 15;
+    advance(g, 24);
+    expect(g.enemies).toHaveLength(0);
+    g.step(idle);
+    expect(g.enemies[0].kind).toBe('devil');
+    expect(g.wave).toBe(2);
   });
 });

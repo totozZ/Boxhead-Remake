@@ -60,6 +60,10 @@ export async function load() {
     }),
   );
   if (
+    !room.devilHands ||
+    !room.devilSpawn ||
+    !images[716] ||
+    !images['fireball-15'] ||
     !xsi.splats ||
     !images[645] ||
     !audio[551] ||
@@ -90,6 +94,13 @@ const swat: Record<string, number> = {
   LowerArm: 51,
   UpperArm: 51,
   Hand: 0,
+};
+const devil: Record<string, number> = {
+  Bandana: 0xff0000,
+  LowerArm: 0xff0000,
+  UpperArm: 0xff0000,
+  Hand: 0,
+  Foot: 0,
 };
 const zombie: Record<string, number> = {
   Bandana: 11584734,
@@ -171,7 +182,9 @@ export class Renderer {
         : weapon === 1
           ? 'Player_Handgun_'
           : 'Player_UZI_'
-      : 'Zombie_';
+      : actor.kind === 'devil'
+        ? 'Devil_'
+        : 'Zombie_';
     const clip = clips[group + name];
     const { dir, frame } = clipFrame(
       clip,
@@ -202,7 +215,8 @@ export class Renderer {
     }
     const c = surface(128, 128);
     c.translate(64, 80);
-    c.scale(0.35, 0.35);
+    const scale = actor.kind === 'devil' ? 0.42 : 0.35;
+    c.scale(scale, scale);
     c.globalAlpha = 0.18;
     for (const part of models)
       for (const points of part.Shadow ?? []) {
@@ -224,7 +238,7 @@ export class Renderer {
         const texture =
           images[
             mat.startsWith('Body_')
-              ? (player ? 'Swat_' : 'Zombie_') + mat
+              ? (player ? 'Swat_' : group) + mat
               : mat + '_MC'
           ];
         if (m && texture) {
@@ -233,7 +247,9 @@ export class Renderer {
           c.fillStyle = pattern;
         } else {
           const value =
-            (player ? swat : zombie)[mat] ?? materials[mat]?.mColor ?? 0;
+            (player ? swat : actor.kind === 'devil' ? devil : zombie)[mat] ??
+            materials[mat]?.mColor ??
+            0;
           c.fillStyle = '#' + value.toString(16).padStart(6, '0');
         }
         c.fill();
@@ -284,6 +300,27 @@ export class Renderer {
         c.globalAlpha = 1;
       },
     }));
+    for (const ball of game.fireballs) {
+      layers.push({
+        depth: ball.y * 32 + 20,
+        draw: () => {
+          const img = images['fireball-' + ball.frame];
+          c.save();
+          c.translate(ball.x * 32, (ball.y - ball.height * Math.SQRT1_2) * 32);
+          c.globalAlpha = 205 / 256;
+          c.shadowColor = '#fc0';
+          c.shadowBlur = 8;
+          c.drawImage(
+            img,
+            -42 * 0.15,
+            -64 * 0.15,
+            img.width * 0.15,
+            img.height * 0.15,
+          );
+          c.restore();
+        },
+      });
+    }
     for (const item of game.pickups) {
       if (item.available > game.ticks) continue;
       layers.push({

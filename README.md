@@ -1,6 +1,6 @@
 # BOXHEAD REMAKE
 
-本地研究原型。当前可玩的是 **12 / Forest Box** 单人普通僵尸连续波次。原有网页说明见 [参考版 README](docs/REFERENCE_README.md)。本地生成的资源和构建产物请勿公开分发。
+本地研究原型。当前可玩的是 **12 / Forest Box** 单人连续波次，第二波开始出现恶魔。原有网页说明见 [参考版 README](docs/REFERENCE_README.md)。本地生成的资源和构建产物请勿公开分发。
 
 ## 启动
 
@@ -17,10 +17,10 @@ npm run remake
 - 开始或按 P 暂停时可勾选「八方向等速」。默认保留原版斜向加速，同页重开保留选择。
 - 方向键或 WASD 移动，松开保持朝向。空格或 / 点射。开局在狭窄通道内，先留意上、下两端。
 - 最高倍率达到 ×3 后手枪可长按，×5 后按 2 切到 UZI，按 1 切回。解锁 UZI 后，走到补给箱所在格可补充弹药或生命。逗号、句号也可切换。
-- P 暂停或继续，R 重新开始。切出窗口自动暂停。首波 10 只，清场后会自动进入下一波。开发服务器可[回放到第二波](http://127.0.0.1:5174/?replay=2436)并接手续玩。
+- P 暂停或继续，R 重新开始。切出窗口自动暂停。首波 10 只，清场后会自动进入下一波。开发服务器可[回放到第二波](http://127.0.0.1:5174/?replay=2436)或[直接接管恶魔交手](http://127.0.0.1:5174/?replay=2716)。
 
 ## 验证与继续开发
 
-`npm test` 运行单元测试。`npm run replay` 在提取后重放两组输入，使用 Node 24 的实验性 TypeScript 转换。`npm run build:remake` 生成本地独立版 dist-remake，需先提取资源。`npm run build` 保留参考站点构建。
+`npm test` 运行单元测试。`npm run replay` 在提取后重放固定输入，使用 Node 24 的实验性 TypeScript 转换。`npm run build:remake` 生成本地独立版 dist-remake，需先提取资源。`npm run build` 保留参考站点构建。
 
 [开发总指令](docs/PLAN.md) · [进度](docs/PROGRESS.md) · [仓库审计](docs/REPOSITORY_AUDIT.md) · [路线图](docs/ROADMAP.md) · [版权与发布](docs/COPYRIGHT.md)

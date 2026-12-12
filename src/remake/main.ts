@@ -93,12 +93,12 @@ async function boot() {
           (game.best >= 5 ? '   [2] UZI' : '');
     document.querySelector('#score')!.textContent =
       game.score + '  ×' + game.multiplier;
-    kills.textContent = game.waveKills + ' / ' + game.rules.total;
+    kills.textContent = game.waveKills + ' / ' + game.waveTotal;
     status.textContent =
       'WAVE ' +
       String(game.wave).padStart(2, '0') +
       '  ·  ' +
-      (game.waveKills === game.rules.total ? '清场' : '累计 ' + game.kills) +
+      (game.waveKills === game.waveTotal ? '清场' : '累计 ' + game.kills) +
       '  ·  ' +
       (game.ticks / fps).toFixed(1) +
       ' s' +
@@ -142,7 +142,7 @@ async function boot() {
   }
   if (import.meta.env.DEV) {
     const tick = Number(new URLSearchParams(location.search).get('replay'));
-    if (Number.isInteger(tick) && tick > 0 && tick <= 2600) {
+    if (Number.isInteger(tick) && tick > 0 && tick <= 4000) {
       const { forestInput } = await import('../../tests/forest-input');
       for (let i = 0; i < tick; i++) {
         game.step(forestInput(i));

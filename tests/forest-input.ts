@@ -55,7 +55,12 @@ export function oldInput(i: number, previous = false) {
 export function forestInput(i: number) {
   return {
     x: i >= 12 && i < 132 ? -1 : i === 242 || i === 1700 ? 1 : 0,
-    y: i < 12 || i === 1300 || i === 1700 ? 1 : i >= 132 && i < 242 ? -1 : 0,
+    y:
+      (i >= 2640 && i < 2700) || i < 12 || i === 1300 || i === 1700
+        ? 1
+        : i >= 132 && i < 242
+          ? -1
+          : 0,
     fire: i <= 2344 && i % 8 === 0,
   };
 }
