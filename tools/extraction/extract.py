@@ -74,7 +74,7 @@ for key, matrix in placements("125"):
     elif key == "98":
         room["size"] = [round(v/32) for v in rect("97",matrix)[2:]]
 assert room["size"] == [40,33] and len(room["blocks"]) == 48 and len(room["spawn"]) == 46
-save("room", room)
+
 
 # Only parse arrays and object literals. Keep model insertion order for Flash depth.
 def literal(value):
@@ -98,6 +98,24 @@ for line in source.read_text(encoding="utf8").splitlines():
         data = raw[item["mXSI"]]
         clips[item["mGroupID"] + "_" + item["mAnimID"]] = dict(
             frames=data, sequence=item.get("mFrameSquence", list(range(len(data[0])))))
+# Project local XSI coordinates to map cells without coupling simulation to Canvas.
+def origin(frame):
+    v = frame["Models"]["GunPosition_Right"]["XSIInfo"]["vPosition"]
+    scale = 0.35 / 32
+    return [scale * v["mX"], -scale * v["mY"] * 0.5**0.5]
+
+
+room["origins"] = {}
+for number, group in enumerate(["Handgun", "UZI"], 1):
+    for action in ["Stand", "Walk"]:
+        clip = clips[f"Player_{group}_{action}"]
+        directions = clip["frames"]
+        room["origins"][f"{number}/{action}"] = [
+            [origin(directions[d * len(directions) // 8][i]) for i in clip["sequence"]]
+            for d in range(8)
+        ]
+save("room", room)
+
 # Both flash clips use the same two local shapes. The AS renderer replaces
 # the parent transforms at runtime, preserving these local image origins.
 flash = {}

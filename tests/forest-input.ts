@@ -1,5 +1,5 @@
 // One-tick direction taps. Press fire every eighth tick.
-const taps = new Map([
+const legacy = new Map([
   [32, 6],
   [416, 2],
   [456, 6],
@@ -18,12 +18,34 @@ const taps = new Map([
   [1224, 6],
 ]);
 
-export function forestInput(i: number) {
+// The original input aimed along the player's centre. Reposition to align
+// the off-centre animation marker with the last two groups.
+const current = new Map([
+  [32, 6],
+  [416, 2],
+  [456, 6],
+  [624, 2],
+  [984, 6],
+  [1072, 1],
+  [1073, 1],
+  [1074, 1],
+  [1075, 1],
+  [1076, 0],
+  [1144, 6],
+  [1161, 4],
+  [1162, 4],
+  [1163, 4],
+  [1164, 4],
+  [1165, 4],
+  [1166, 6],
+]);
+export function forestInput(i: number, previous = false) {
+  const taps = previous ? legacy : current;
   const dir = taps.get(i);
   const a = ((dir ?? 0) * Math.PI) / 4;
   return {
     x: dir === undefined ? 0 : Math.round(Math.cos(a)),
     y: dir === undefined ? 0 : Math.round(Math.sin(a)),
-    fire: i <= 1248 && i % 8 === 0,
+    fire: i <= (previous ? 1248 : 1192) && i % 8 === 0,
   };
 }

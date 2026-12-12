@@ -141,3 +141,53 @@ it('retains the firing pose while the player turns on the following tick', () =>
   g.step(idle);
   expect(g.shot).toBeUndefined();
 });
+
+describe('map and actor contacts', () => {
+  it('slides along a wall and resolves a living actor overlap', () => {
+    const g = new Game({ ...room, solids: [[11, 8, 12, 13]] });
+    g.step({ ...idle, x: 1, y: 1 });
+    expect(g.player.x).toBe(10.5);
+    expect(g.player.y).toBeCloseTo(10.66);
+    const z = new Actor(10.5, 11.5);
+    z.wait = 3;
+    g.enemies.push(z);
+    g.step(idle);
+    expect(g.player.y).toBeCloseTo(10.6);
+  });
+  it('blocks diagonal shots through a shared corner', () => {
+    const g = new Game({
+      ...room,
+      solids: [
+        [11, 10, 12, 11],
+        [10, 11, 11, 12],
+      ],
+    });
+    const z = new Actor(12.5, 12.5);
+    g.enemies.push(z);
+    g.step({ x: 1, y: 1, fire: true });
+    expect(z.hp).toBe(100);
+    expect(g.shot?.endX).toBeCloseTo(11);
+    expect(g.shot?.endY).toBeCloseTo(11);
+  });
+  it('uses the animation offset and stops at the nearest target regardless of order', () => {
+    const g = new Game({ ...room, origins: { '1/Stand': [[[0.8, 0.3]]] } });
+    const near = new Actor(13, 11.1),
+      far = new Actor(14, 10.8);
+    g.enemies.push(far, near);
+    g.step({ ...idle, fire: true });
+    expect(g.shot?.originX).toBeCloseTo(11.3);
+    expect(near.hp).toBe(74);
+    expect(far.hp).toBe(100);
+    expect(g.shot?.endX).toBeCloseTo(13 - Math.sqrt(0.45 ** 2 - 0.3 ** 2));
+  });
+  it('stops at the wall even if the pose extends inside it', () => {
+    const g = new Game({
+      ...room,
+      origins: { '1/Stand': [[[0.8, 0]]] },
+      solids: [[11, 10, 12, 11]],
+    });
+    g.step({ ...idle, fire: true });
+    expect(g.shot?.endX).toBe(11);
+    expect(g.sounds).toContain(553);
+  });
+});

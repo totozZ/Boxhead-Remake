@@ -57,7 +57,7 @@ export async function load() {
       if (manifest.symbols[id]) images[manifest.symbols[id]] = img;
     }),
   );
-  if (!xsi.flash || !images[675] || !images[677])
+  if (!room.origins || !xsi.flash || !images[675] || !images[677])
     throw Error('Stale asset bundle');
   return { room, xsi, images, audio };
 }
@@ -254,8 +254,8 @@ export class Renderer {
       const [sx, sy] = flashPosition(xsi.clips, shot);
       const dx = Math.cos(a),
         dy = Math.sin(a);
-      const ex = shot.endX * 32,
-        ey = shot.endY * 32 - 22;
+      const ex = sx + (shot.endX - shot.originX) * 32,
+        ey = sy + (shot.endY - shot.originY) * 32;
       if ((ex - sx) * dx + (ey - sy) * dy > 0) {
         c.strokeStyle = '#fffacacc';
         c.lineWidth = 2;

@@ -1,5 +1,6 @@
 export type Pair = [number, number];
 export type Room = {
+  origins?: Record<string, Pair[][]>;
   size: Pair;
   start: Pair;
   spawn: Pair[];
@@ -86,6 +87,8 @@ export class Game {
     dir: number;
     x: number;
     y: number;
+    originX: number;
+    originY: number;
     endX: number;
     endY: number;
     until: number;
@@ -133,7 +136,7 @@ export class Game {
       this.blocked.has(this.key(x, y))
     );
   }
-  private free(x: number, y: number) {
+  private mapFree(x: number, y: number) {
     const r = 0.45 * 0.85;
     return (
       x >= 1 + r &&
@@ -143,9 +146,39 @@ export class Game {
       !this.wall(x - r, y - r) &&
       !this.wall(x + r, y - r) &&
       !this.wall(x - r, y + r) &&
-      !this.wall(x + r, y + r) &&
-      !this.enemies.some((z) => z.hp > 0 && Math.hypot(x - z.x, y - z.y) < 0.9)
+      !this.wall(x + r, y + r)
     );
+  }
+  private move(dx: number, dy: number) {
+    const p = this.player;
+    let x = p.x + dx,
+      y = p.y + dy;
+    // Resolve overlaps before the full move, then try X and Y separately.
+    for (let pass = 0; pass < 3; pass++) {
+      let changed = false;
+      for (const z of this.enemies) {
+        if (z.hp <= 0) continue;
+        const dist = Math.hypot(x - z.x, y - z.y);
+        if (dist >= 0.9) continue;
+        if (!dist) {
+          x = p.x;
+          y = p.y;
+          break;
+        }
+        x = z.x + ((x - z.x) * 0.9) / dist;
+        y = z.y + ((y - z.y) * 0.9) / dist;
+        changed = true;
+      }
+      if (!this.mapFree(x, y)) {
+        if (this.mapFree(x, p.y)) y = p.y;
+        else if (this.mapFree(p.x, y)) x = p.x;
+        else return;
+        changed = true;
+      }
+      if (!changed) break;
+    }
+    p.x = x;
+    p.y = y;
   }
   // Shared distance field, rebuilt only when the player's cell changes.
   private routes() {
@@ -198,47 +231,114 @@ export class Game {
         (fps * 3 - 3) +
       3;
   }
+  // Traverse grid boundaries, checking both incident cells at a corner.
+  private wallDistance(
+    x: number,
+    y: number,
+    dx: number,
+    dy: number,
+    limit: number,
+  ) {
+    let col = Math.floor(x),
+      row = Math.floor(y);
+    if (this.wall(col, row)) return 0;
+    const sx = Math.sign(dx),
+      sy = Math.sign(dy);
+    const stepX = dx ? 1 / Math.abs(dx) : Infinity,
+      stepY = dy ? 1 / Math.abs(dy) : Infinity;
+    let tx = dx ? (col + (sx > 0 ? 1 : 0) - x) / dx : Infinity;
+    let ty = dy ? (row + (sy > 0 ? 1 : 0) - y) / dy : Infinity;
+    while (Math.min(tx, ty) <= limit) {
+      const t = Math.min(tx, ty);
+      const crossX = tx <= t + 1e-10,
+        crossY = ty <= t + 1e-10;
+      if (
+        (crossX && this.wall(col + sx, row)) ||
+        (crossY && this.wall(col, row + sy))
+      )
+        return t;
+      if (crossX) {
+        col += sx;
+        tx += stepX;
+      }
+      if (crossY) {
+        row += sy;
+        ty += stepY;
+      }
+      if (this.wall(col, row)) return t;
+    }
+    return Infinity;
+  }
   private fire() {
-    const p = this.player,
-      a = (p.dir * Math.PI) / 4;
+    const p = this.player;
+    const [u, v] = directions[p.dir];
+    const length = Math.hypot(u, v),
+      dx = u / length,
+      dy = v / length;
+    const offsets = this.room.origins?.[this.weapon + '/' + p.action]?.[p.dir];
+    const [ox, oy] = offsets?.[Math.floor(p.frame) % offsets.length] ?? [0, 0];
+    const startX = p.x + ox,
+      startY = p.y + oy;
+    // A muzzle beyond a thin corner must not bypass the blocking cell.
+    const obstruction = this.wallDistance(p.x, p.y, ox, oy, 1);
+    const wall = Number.isFinite(obstruction)
+      ? 0
+      : this.wallDistance(startX, startY, dx, dy, 8);
+    let distance = Math.min(8, wall);
+    let hit: Actor | undefined;
+    for (const z of this.enemies) {
+      if (z.hp <= 0) continue;
+      const rx = z.x - startX,
+        ry = z.y - startY;
+      const along = rx * dx + ry * dy,
+        side = rx * dy - ry * dx;
+      const chord = 0.45 ** 2 - side ** 2;
+      if (chord <= 0) continue;
+      const half = Math.sqrt(chord);
+      if (along + half < 0) continue;
+      const entry = Math.max(0, along - half);
+      if (entry < distance) {
+        hit = z;
+        distance = entry;
+      }
+    }
+    const x = Number.isFinite(obstruction)
+      ? p.x + ox * obstruction
+      : startX + dx * distance;
+    const y = Number.isFinite(obstruction)
+      ? p.y + oy * obstruction
+      : startY + dy * distance;
     const uzi = this.weapon === 2;
     this.cooldown = uzi ? 4 : 8;
     if (uzi) this.ammo--;
     this.sounds.push(uzi ? 562 : 558);
-    for (let i = 0; i <= 200; i++) {
-      const x = p.x + Math.cos(a) * i * 0.04,
-        y = p.y + Math.sin(a) * i * 0.04;
-      const hit = this.enemies.find(
-        (z) => z.hp > 0 && Math.hypot(z.x - x, z.y - y) <= 0.45,
-      );
-      if (!this.wall(x, y) && !hit && i < 200) continue;
-      if (this.wall(x, y)) this.sounds.push(553);
-      else if (hit) {
-        this.sounds.push(547);
-        hit.hp -= uzi ? 35 : this.best >= 8 ? 52 : 26;
-        hit.wait = 0;
-        hit.frame = 0;
-        hit.animate(hit.hp <= 0 ? 'Dying' : 'HitFront', 0);
-        if (hit.hp <= 0) {
-          this.kills++;
-          this.waveKills++;
-          this.setMultiplier(this.multiplier + 1);
-          this.score += 100 * this.multiplier;
-        }
+    if (!hit && Number.isFinite(wall)) this.sounds.push(553);
+    else if (hit) {
+      this.sounds.push(547);
+      hit.hp -= uzi ? 35 : this.best >= 8 ? 52 : 26;
+      hit.wait = 0;
+      hit.frame = 0;
+      hit.animate(hit.hp <= 0 ? 'Dying' : 'HitFront', 0);
+      if (hit.hp <= 0) {
+        this.kills++;
+        this.waveKills++;
+        this.setMultiplier(this.multiplier + 1);
+        this.score += 100 * this.multiplier;
       }
-      this.shot = {
-        weapon: this.weapon,
-        action: p.action,
-        frame: p.frame,
-        dir: p.dir,
-        x: p.x,
-        y: p.y,
-        endX: x,
-        endY: y,
-        until: this.ticks + 2,
-      };
-      break;
     }
+    this.shot = {
+      weapon: this.weapon,
+      action: p.action,
+      frame: p.frame,
+      dir: p.dir,
+      x: p.x,
+      y: p.y,
+      originX: startX,
+      originY: startY,
+      endX: x,
+      endY: y,
+      until: this.ticks + 2,
+    };
   }
   private pursue(z: Actor) {
     const p = this.player;
@@ -341,8 +441,7 @@ export class Game {
     if (x || y) p.dir = direction(x, y);
     const oldX = p.x,
       oldY = p.y;
-    if (this.free(p.x + x * 0.16, p.y)) p.x += x * 0.16;
-    if (this.free(p.x, p.y + y * 0.16)) p.y += y * 0.16;
+    this.move(x * 0.16, y * 0.16);
     p.animate(oldX === p.x && oldY === p.y ? 'Stand' : 'Walk', 0.32);
     if (this.cooldown) this.cooldown--;
     if (this.shot && this.shot.until <= this.ticks) this.shot = undefined;
