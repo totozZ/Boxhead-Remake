@@ -23,6 +23,7 @@ type Xsi = {
   materials: Record<string, { mColor?: number }>;
 };
 type Scene = Room & {
+  pickupOrigin: Pair;
   floor: [string, [number, number, number, number, number, number], Pair][];
   blocks: Pair[];
 };
@@ -57,7 +58,15 @@ export async function load() {
       if (manifest.symbols[id]) images[manifest.symbols[id]] = img;
     }),
   );
-  if (!room.origins || !xsi.flash || !images[675] || !images[677])
+  if (
+    !images[645] ||
+    !audio[551] ||
+    !room.pickupOrigin ||
+    !room.origins ||
+    !xsi.flash ||
+    !images[675] ||
+    !images[677]
+  )
     throw Error('Stale asset bundle');
   return { room, xsi, images, audio };
 }
@@ -242,6 +251,21 @@ export class Renderer {
         c.globalAlpha = 1;
       },
     }));
+    for (const item of game.pickups) {
+      if (item.available > game.ticks) continue;
+      layers.push({
+        depth: item.y * 32,
+        draw: () => {
+          c.globalAlpha = game.pickupOpacity(item);
+          c.drawImage(
+            images[645],
+            item.x * 32 + room.pickupOrigin[0],
+            item.y * 32 + room.pickupOrigin[1],
+          );
+          c.globalAlpha = 1;
+        },
+      });
+    }
     for (const [bx, by] of room.blocks)
       layers.push({
         depth: by,

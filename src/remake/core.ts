@@ -1,5 +1,6 @@
 export type Pair = [number, number];
 export type Room = {
+  pickups?: Pair[];
   origins?: Record<string, Pair[][]>;
   size: Pair;
   start: Pair;
@@ -62,7 +63,21 @@ export class Actor {
   }
 }
 
+type Pickup = { x: number; y: number; available: number; expires?: number };
+function comboTicks(index: number) {
+  return (
+    ((101 - Math.min(index, 100)) ** 2.5 / 100000.00000000003) * (fps * 3 - 3) +
+    3
+  );
+}
+
 export class Game {
+  pickups: Pickup[];
+  pickupMessage = '';
+  private messageUntil = 0;
+  private multikill = 0;
+  private multikillTimer = 0;
+  private rewardSeed: number;
   player: Actor;
   enemies: Actor[] = [];
   sounds: number[] = [];
@@ -100,6 +115,12 @@ export class Game {
     readonly room: Room,
     private seed = 12,
   ) {
+    this.rewardSeed = seed;
+    this.pickups = (room.pickups ?? []).map(([x, y]) => ({
+      x,
+      y,
+      available: 0,
+    }));
     this.player = new Actor(...room.start);
     this.player.hp = 200;
     for (const [l, t, r, b] of room.solids)
@@ -226,10 +247,64 @@ export class Game {
   private setMultiplier(value: number) {
     this.multiplier = Math.max(1, value);
     this.best = Math.max(this.best, this.multiplier);
-    this.decay =
-      ((101 - Math.min(this.multiplier, 100)) ** 2.5 / 100000.00000000003) *
-        (fps * 3 - 3) +
-      3;
+    this.decay = comboTicks(this.multiplier);
+  }
+  private recordKill(z: Actor) {
+    this.kills++;
+    this.waveKills++;
+    this.setMultiplier(this.multiplier + 1);
+    this.score += 100 * this.multiplier;
+    this.multikillTimer = comboTicks(++this.multikill) / 6;
+    if (this.multikill % 5 === 0 && !this.wall(z.x, z.y)) {
+      this.pickups.push({
+        x: Math.floor(z.x) + 0.5,
+        y: Math.floor(z.y) + 0.5,
+        available: this.ticks + 1,
+        expires: this.ticks + 1 + 10 * fps,
+      });
+    }
+  }
+  private collect() {
+    // RandomPickup scales the life weight by the sum of active non-pistol weights.
+    // Keep reward draws independent of the spawn stream for deterministic replay.
+    const ammoWeight = this.best >= 5 ? (1 - this.ammo / 100) * 0.75 + 0.25 : 0;
+    const lifeWeight = (1 - this.player.hp / 200) * ammoWeight;
+    this.rewardSeed = (Math.imul(1664525, this.rewardSeed) + 1013904223) >>> 0;
+    const roll = (this.rewardSeed / 2 ** 32) * (ammoWeight + lifeWeight);
+    if (roll < ammoWeight) {
+      this.ammo = 100;
+      if (this.weapon === 2) this.cooldown = 0;
+      this.pickupMessage = 'UZI 弹药已补满';
+    } else if (lifeWeight > 0) {
+      this.player.hp = 200;
+      this.pickupMessage = '生命已补满';
+    } else {
+      this.pickupMessage = '尚无可补给的武器';
+    }
+    this.messageUntil = this.ticks + fps * 2;
+    this.sounds.push(551);
+  }
+  pickupOpacity(item: Pickup) {
+    if (item.available > this.ticks) return 0;
+    return item.expires === undefined
+      ? 1
+      : Math.max(0, Math.min(1, (item.expires - this.ticks) / fps));
+  }
+  private updatePickups() {
+    if (this.ticks >= this.messageUntil) this.pickupMessage = '';
+    const cell = this.key(this.player.x, this.player.y);
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const item = this.pickups[i];
+      if (item.expires !== undefined && item.expires < this.ticks) {
+        this.pickups.splice(i, 1);
+        continue;
+      }
+      if (item.available > this.ticks || cell !== this.key(item.x, item.y))
+        continue;
+      this.collect();
+      if (item.expires !== undefined) this.pickups.splice(i, 1);
+      else item.available = this.ticks + 30 * fps + 2;
+    }
   }
   // Traverse grid boundaries, checking both incident cells at a corner.
   private wallDistance(
@@ -319,12 +394,7 @@ export class Game {
       hit.wait = 0;
       hit.frame = 0;
       hit.animate(hit.hp <= 0 ? 'Dying' : 'HitFront', 0);
-      if (hit.hp <= 0) {
-        this.kills++;
-        this.waveKills++;
-        this.setMultiplier(this.multiplier + 1);
-        this.score += 100 * this.multiplier;
-      }
+      if (hit.hp <= 0) this.recordKill(hit);
     }
     this.shot = {
       weapon: this.weapon,
@@ -450,6 +520,8 @@ export class Game {
     if (input.weapon === 1 || this.ammo === 0) this.weapon = 1;
     if (input.weapon === 2 && this.best >= 5 && this.ammo > 0) this.weapon = 2;
     if ((fire || (input.held && this.best >= 3)) && !this.cooldown) this.fire();
+    if (this.multikill && this.multikillTimer-- < 0) this.multikill = 0;
+    this.updatePickups();
     this.updateWave();
     this.routes();
     for (const z of this.enemies) this.pursue(z);

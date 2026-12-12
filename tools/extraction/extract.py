@@ -25,8 +25,8 @@ names = {i.text: n.text for x in tags if x.get("type") == "ExportAssetsTag"
          for i, n in zip(x[0], x[1])}
 sprites = {x.get("spriteId"): x[0] for x in tags if x.get("type") == "DefineSpriteTag"}
 bounds = {x.get("shapeId"): x.find("shapeBounds") for x in tags if x.get("shapeId")}
-images = [67, 69, 121, 123, 594, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 749, 750, 751]
-sounds = [539, 540, 546, 547, 553, 558, 562]
+images = [67, 69, 121, 123, 594, 645, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 749, 750, 751]
+sounds = [539, 540, 546, 547, 551, 553, 558, 562]
 ffdec("-selectid", ",".join(map(str, images + sounds)), "-format",
       "sprite:png,shape:png,sound:wav", "-export", "sprite,shape,sound", TMP / "out", "Boxhead_2Play.swf")
 files = {}
@@ -57,7 +57,11 @@ def rect(shape, m):
             for end in ("min", "max") for i, axis in enumerate("XY")]
 
 
-room = dict(floor=[], blocks=[], spawn=[], solids=[])
+inner, outer_matrix = next(placements("645"))
+shape, inner_matrix = next(placements(inner))
+assert inner_matrix == [1, 0, 0, 1, 0, 0]
+room = dict(floor=[], blocks=[], spawn=[], solids=[], pickups=[],
+            pickupOrigin=rect(shape, outer_matrix)[:2])
 collision = rect("73", dict(placements("124"))["74"])
 for key, matrix in placements("125"):
     x, y = matrix[4:]
@@ -69,6 +73,8 @@ for key, matrix in placements("125"):
         room["solids"].append([round((v + (x,y)[i%2])/32) for i,v in enumerate(collision)])
     elif key == "85":
         room["spawn"].append([int(x//32), int(y//32)])
+    elif key == "94":
+        room["pickups"].append([int(x//32)+.5, int(y//32)+.5])
     elif key == "82":
         room["start"] = [int(x//32)+.5,int(y//32)+.5]
     elif key == "98":

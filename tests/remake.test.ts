@@ -191,3 +191,59 @@ describe('map and actor contacts', () => {
     expect(g.sounds).toContain(553);
   });
 });
+
+describe('supply pickups', () => {
+  const supply: Room = { ...room, spawn: [], pickups: [[10.5, 10.5]] };
+  it('consumes a fixed pickup without a reward when the pistol is the only weapon', () => {
+    const g = new Game(supply);
+    g.player.hp = 60;
+    g.step(idle);
+    expect(g.sounds).toEqual([551]);
+    expect(g.player.hp).toBeCloseTo(60 + 200 / 750);
+    expect(g.pickupOpacity(g.pickups[0])).toBe(0);
+    advance(g, 751);
+    expect(g.sounds).toHaveLength(0);
+    g.step(idle);
+    expect(g.sounds).toEqual([551]);
+  });
+  it('can restore life instead of ammunition when another weapon is unlocked', () => {
+    const g = new Game(supply, 1000);
+    g.best = 5;
+    g.player.hp = 40;
+    g.ammo = 50;
+    g.step(idle);
+    expect(g.player.hp).toBe(200);
+    expect(g.ammo).toBe(50);
+  });
+  function streak(interval: number) {
+    const g = new Game({ ...room, spawn: [] });
+    for (let i = 0; i < 5; i++) {
+      if (i) advance(g, interval - 1);
+      const z = new Actor(13.2, 10.5);
+      z.hp = 26;
+      g.enemies.push(z);
+      g.step({ ...idle, fire: true });
+    }
+    return g;
+  }
+  it('requires five rapid kills and removes a collected drop permanently', () => {
+    expect(streak(18).pickups).toHaveLength(0);
+    const g = streak(8);
+    expect(g.pickups).toHaveLength(1);
+    expect(g.pickups[0]).toMatchObject({ x: 13.5, y: 10.5 });
+    g.player.x = 13.1;
+    g.ammo = 0;
+    g.step(idle);
+    expect(g.ammo).toBe(100);
+    expect(g.pickups).toHaveLength(0);
+    advance(g, 753);
+    expect(g.pickups).toHaveLength(0);
+  });
+  it('fades a temporary drop during the last second and expires it', () => {
+    const g = streak(8);
+    advance(g, 239);
+    expect(g.pickupOpacity(g.pickups[0])).toBeCloseTo(12 / 25);
+    advance(g, 13);
+    expect(g.pickups).toHaveLength(0);
+  });
+});

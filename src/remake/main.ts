@@ -96,7 +96,8 @@ async function boot() {
       (game.waveKills === game.rules.total ? '清场' : '累计 ' + game.kills) +
       '  ·  ' +
       (game.ticks / fps).toFixed(1) +
-      ' s';
+      ' s' +
+      (game.pickupMessage ? '  ·  ' + game.pickupMessage : '');
   }
   let ending = 0;
   function frame(now: number) {

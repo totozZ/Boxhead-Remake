@@ -39,6 +39,15 @@ console.log(
   game.score,
 );
 
+assert.equal(game.pickups.length, 5);
+for (let i = 1284; i < 1308; i++) game.step(forestInput(i));
+assert.equal(game.ammo, 99);
+game.step(forestInput(1308));
+assert.equal(game.ammo, 100);
+assert.ok(game.sounds.includes(551));
+assert.equal(game.pickups.filter((p) => p.available > game.ticks).length, 1);
+console.log('Supply collected at tick', game.ticks);
+
 // Compare projected positions with independent polygon markers in the SWF.
 let largestError = 0,
   checked = 0;

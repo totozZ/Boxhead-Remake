@@ -40,6 +40,14 @@ const current = new Map([
   [1166, 6],
 ]);
 export function forestInput(i: number, previous = false) {
+  // Enter the supply cell after the first spawn of wave two.
+  if (!previous && i >= 1284 && i < 1309)
+    return {
+      weapon: 2 as const,
+      fire: i === 1284,
+      x: i >= 1292 ? -1 : 0,
+      y: i < 1292 ? -1 : 0,
+    };
   const taps = previous ? legacy : current;
   const dir = taps.get(i);
   const a = ((dir ?? 0) * Math.PI) / 4;
