@@ -195,8 +195,10 @@ export class Game {
     }));
     this.player = new Actor(...room.start, 'player');
     for (const [l, t, r, b] of room.solids)
-      for (let y = t; y < b; y++)
-        for (let x = l; x < r; x++) this.blocked.add(this.key(x, y));
+      // Clip overhanging scenery before flattening coordinates into row indices.
+      for (let y = Math.max(0, t); y < Math.min(b, room.size[1]); y++)
+        for (let x = Math.max(0, l); x < Math.min(r, room.size[0]); x++)
+          this.blocked.add(this.key(x, y));
   }
   get result() {
     return this.player.hp <= 0 ? 'GAME OVER' : '';

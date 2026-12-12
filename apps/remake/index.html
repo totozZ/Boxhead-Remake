@@ -110,6 +110,27 @@
       padding: 7px 12px;
       cursor: pointer;
     }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 3px;
+      max-width: 95%;
+    }
+    nav a {
+      text-decoration: none;
+      padding: 8px;
+      background: #111e;
+      border-bottom: 3px solid #666;
+      color: #ddd;
+      font: bold 12px Arial, sans-serif;
+    }
+    nav a[aria-current], nav a:hover, nav a:focus-visible {
+      border-color: #ee392b;
+      color: white;
+      background: #351713;
+    }
+    .replay nav, nav:empty { display: none; }
     #panel input {
       accent-color: #ee392b;
     }
@@ -139,6 +160,7 @@
       ></canvas>
       <div id="panel">
         <strong>LOADING</strong>
+        <nav aria-label="选择地图并新开一局"></nav>
         <button hidden>开始游戏</button>
         <label><input type="checkbox" id="equal-speed" />八方向等速</label>
       </div>

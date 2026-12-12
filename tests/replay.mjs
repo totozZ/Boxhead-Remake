@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { flashPosition } from '../src/remake/render.ts';
 import xsi from '../.local/web/remake-assets/xsi.json' with { type: 'json' };
 import { forestInput, oldInput } from './forest-input.ts';
@@ -120,3 +121,53 @@ console.log(
   'max error in pixels:',
   largestError,
 );
+
+// Check reachability independently of the game's flattened collision keys.
+for (const [id, count, death] of [
+  [12, 48, 859],
+  [13, 199, 1309],
+  [15, 44, 678],
+  [17, 85, 753],
+]) {
+  const map =
+    id === 12
+      ? room
+      : JSON.parse(
+          readFileSync(
+            new URL(
+              '../.local/web/remake-assets/room-' + id + '.json',
+              import.meta.url,
+            ),
+            'utf8',
+          ),
+        );
+  assert.equal(map.number, id);
+  assert.equal(map.blocks.length, count);
+  assert.equal(map.solids.length, count);
+  const [width, height] = map.size;
+  const queue = [map.start.map(Math.floor)];
+  const seen = new Set();
+  for (const [x, y] of queue) {
+    if (x < 0 || y < 0 || x >= width || y >= height || seen.has(x + ',' + y))
+      continue;
+    if (map.solids.some(([l, t, r, b]) => x >= l && x < r && y >= t && y < b))
+      continue;
+    seen.add(x + ',' + y);
+    queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+  for (const pt of [map.start, ...map.spawn, ...map.devilSpawn, ...map.pickups])
+    assert.ok(
+      seen.has(pt.map(Math.floor).join(',')),
+      'room ' + id + ' unreachable ' + pt,
+    );
+  const run = new Game({
+    ...map,
+    origins: room.origins,
+    devilHands: room.devilHands,
+  });
+  for (let i = 0; i < death; i++) run.step(idle);
+  assert.equal(run.result, 'GAME OVER');
+  assert.equal(run.ticks, death);
+  assert.equal(run.enemies.length, 10);
+  console.log('Room', id, 'reachable cells', seen.size, 'defeat', death);
+}

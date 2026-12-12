@@ -23,10 +23,12 @@ type Xsi = {
   clips: Record<string, Clip>;
   materials: Record<string, { mColor?: number }>;
 };
+type Part = [number, number, number];
 type Scene = Room & {
+  number: number;
   pickupOrigin: Pair;
   floor: [string, [number, number, number, number, number, number], Pair][];
-  blocks: Pair[];
+  blocks: [number, number, Part, Part][];
 };
 type Context = CanvasRenderingContext2D;
 const path = '/remake-assets/';
@@ -36,14 +38,18 @@ async function json<T>(name: string): Promise<T> {
   return response.json();
 }
 
-export async function load() {
-  const [room, xsi, manifest] = await Promise.all([
+export async function load(number = 12) {
+  const [base, xsi, manifest, selected] = await Promise.all([
     json<Scene>('room'),
     json<Xsi>('xsi'),
     json<{ files: Record<string, string>; symbols: Record<string, string> }>(
       'manifest',
     ),
+    number === 12 ? null : json<Scene>('room-' + number),
   ]);
+  const room = selected
+    ? { ...selected, origins: base.origins, devilHands: base.devilHands }
+    : base;
   const images: Record<string, HTMLImageElement> = {};
   const audio: Record<number, HTMLAudioElement> = {};
   await Promise.all(
@@ -60,6 +66,9 @@ export async function load() {
     }),
   );
   if (
+    room.number !== number ||
+    !images[70] ||
+    !images[78] ||
     !room.devilHands ||
     !room.devilSpawn ||
     !images[716] ||
@@ -281,8 +290,8 @@ export class Renderer {
     c.translate(-x, -y);
     c.drawImage(this.floor.canvas, 0, 0);
     // Draw obstacle bases above the stained floor, keeping wall faces clean.
-    for (const [bx, by] of room.blocks)
-      c.drawImage(images[121], bx - 45, by - 59);
+    for (const [bx, by, [id, ox, oy]] of room.blocks)
+      c.drawImage(images[id], Math.round(bx + ox), Math.round(by + oy));
     const layers = [...enemies, p].map((a) => ({
       depth: a.hp <= 0 ? -1 : a.y * 32,
       draw: () => {
@@ -336,10 +345,11 @@ export class Renderer {
         },
       });
     }
-    for (const [bx, by] of room.blocks)
+    for (const [bx, by, , [id, ox, oy]] of room.blocks)
       layers.push({
         depth: by,
-        draw: () => c.drawImage(images[123], bx - 32, by - 59),
+        draw: () =>
+          c.drawImage(images[id], Math.round(bx + ox), Math.round(by + oy)),
       });
     for (const l of layers.sort((a, b) => a.depth - b.depth)) l.draw();
     if (shot) {

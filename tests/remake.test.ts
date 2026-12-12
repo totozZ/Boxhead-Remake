@@ -12,6 +12,15 @@ function advance(g: Game, n: number) {
   for (let i = 0; i < n; i++) g.step(idle);
 }
 describe('single room', () => {
+  it('does not wrap overhanging walls into the next row', () => {
+    const g = new Game({
+      ...room,
+      start: [1.5, 10.5],
+      solids: [[30, 9, 33, 10]],
+    });
+    g.step({ ...idle, x: 1 });
+    expect(g.player.x).toBeCloseTo(1.66);
+  });
   it('moves four cells per axis per second and retains direction', () => {
     const g = new Game(room);
     for (let i = 0; i < 25; i++) g.step({ x: 1, y: -1, fire: false });

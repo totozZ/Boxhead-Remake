@@ -25,7 +25,7 @@ names = {i.text: n.text for x in tags if x.get("type") == "ExportAssetsTag"
          for i, n in zip(x[0], x[1])}
 sprites = {x.get("spriteId"): x[0] for x in tags if x.get("type") == "DefineSpriteTag"}
 bounds = {x.get("shapeId"): x.find("shapeBounds") for x in tags if x.get("shapeId")}
-images = [67, 69, 121, 123, 594, 595, 596, 597, 598, 645, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 716, 717, 718, 719, 749, 750, 751]
+images = [67, 69, 70, 72, 76, 78, 121, 123, 594, 595, 596, 597, 598, 645, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 716, 717, 718, 719, 749, 750, 751]
 sounds = [539, 540, 546, 547, 551, 553, 558, 562]
 ffdec("-selectid", ",".join(map(str, images + sounds + [590])), "-format",
       "sprite:png,shape:png,sound:wav", "-export", "sprite,shape,sound", TMP / "out", "Boxhead_2Play.swf")
@@ -66,28 +66,56 @@ def rect(shape, m):
 inner, outer_matrix = next(placements("645"))
 shape, inner_matrix = next(placements(inner))
 assert inner_matrix == [1, 0, 0, 1, 0, 0]
-room = dict(floor=[], blocks=[], spawn=[], devilSpawn=[], solids=[], pickups=[],
-            pickupOrigin=rect(shape, outer_matrix)[:2])
-collision = rect("73", dict(placements("124"))["74"])
-for key, matrix in placements("125"):
-    x, y = matrix[4:]
-    if key in ("67", "69"):
-        room["floor"].append([key, matrix, rect(str(int(key)-1), [1,0,0,1,0,0])[:2]])
-    elif key == "124":
-        assert matrix[:4] == [1,0,0,1]
-        room["blocks"].append([x,y])
-        room["solids"].append([round((v + (x,y)[i%2])/32) for i,v in enumerate(collision)])
-    elif key == "85":
-        room["spawn"].append([int(x//32), int(y//32)])
-    elif key == "88":
-        room["devilSpawn"].append([int(x//32), int(y//32)])
-    elif key == "94":
-        room["pickups"].append([int(x//32)+.5, int(y//32)+.5])
-    elif key == "82":
-        room["start"] = [int(x//32)+.5,int(y//32)+.5]
-    elif key == "98":
-        room["size"] = [round(v/32) for v in rect("97",matrix)[2:]]
-assert room["size"] == [40,33] and len(room["blocks"]) == 48 and len(room["spawn"]) == 46
+# Base, cover and collision all use the same local registration point.
+# 124 has a nested base sprite, while 75 and 79 use a shape directly.
+def obstacle(symbol):
+    parts = list(placements(symbol))
+    (base, bm), (cover, cm), (mask, mm) = parts
+    assert mask == "74"
+    shape = base if base in bounds else next(placements(base))[0]
+    top = next(placements(cover))[0]
+    return dict(base=[int(base), *rect(shape, bm)[:2]],
+                cover=[int(cover), *rect(top, cm)[:2]],
+                collision=rect("73", mm))
+
+
+obstacles = {key: obstacle(key) for key in ("75", "79", "124")}
+levels = {12: ("125", 48), 13: ("126", 199), 15: ("128", 44), 17: ("134", 85)}
+
+
+def scene(number, symbol, count):
+    room = dict(floor=[], blocks=[], spawn=[], devilSpawn=[], solids=[], pickups=[],
+                number=number, pickupOrigin=rect(shape, outer_matrix)[:2])
+    for key, matrix in placements(symbol):
+        x, y = matrix[4:]
+        if key in ("67", "69"):
+            room["floor"].append([key, matrix, rect(str(int(key)-1), [1,0,0,1,0,0])[:2]])
+        elif key in obstacles:
+            assert matrix[:4] == [1,0,0,1]
+            obj = obstacles[key]
+            room["blocks"].append([x, y, obj["base"], obj["cover"]])
+            room["solids"].append([round((v + (x,y)[i%2])/32) for i,v in enumerate(obj["collision"])])
+        elif key in ("85", "88"):
+            room["spawn" if key == "85" else "devilSpawn"].append([int(x//32), int(y//32)])
+        elif key == "94":
+            room["pickups"].append([int(x//32)+.5, int(y//32)+.5])
+        elif key == "82":
+            assert "start" not in room
+            room["start"] = [int(x//32)+.5,int(y//32)+.5]
+        elif key == "98":
+            room["size"] = [round(v/32) for v in rect("97",matrix)[2:]]
+        else:
+            assert key == "96", (symbol, key)
+    # Tight 2's floor and south entrances extend one row past marker 98.
+    if number == 13:
+        assert room["size"] == [38, 34] and max(y for x, y in room["spawn"]) == 34
+        room["size"][1] = 35
+    assert len(room["blocks"]) == count and room["spawn"] and room["devilSpawn"]
+    return room
+
+
+room = scene(12, *levels[12])
+assert room["size"] == [40,33] and len(room["spawn"]) == 46
 
 
 # Only parse arrays and object literals. Keep model insertion order for Flash depth.
@@ -136,6 +164,9 @@ for frames in clips["Player_Devil_Attack"]["frames"]:
     x, y, z = [sum(hand[axis] for hand in hands) * .42 / 64 for axis in ("mX", "mY", "mZ")]
     room["devilHands"].append([x, -y * 0.5**0.5, -z])
 save("room", room)
+for number, config in levels.items():
+    if number != 12:
+        save(f"room-{number}", scene(number, *config))
 
 # Both flash clips use the same two local shapes. The AS renderer replaces
 # the parent transforms at runtime, preserving these local image origins.
@@ -149,6 +180,6 @@ splats = [[int(item.get("characterId")), *rect(item.get("characterId"), [1,0,0,1
           for item in sprites["599"] if item.get("characterId")]
 assert [frame[0] for frame in splats] == [595, 596, 597, 598]
 save("xsi", dict(clips=clips, materials=materials, flash=flash, splats=splats))
-save("manifest", dict(symbols=names, files=files, room=125, xsi=755,
+save("manifest", dict(symbols=names, files=files, room=125, rooms={n: int(v[0]) for n,v in levels.items()}, xsi=755,
     animations={k: [len(v["frames"]),v["sequence"]] for k,v in clips.items()}))
 print(len(names), "symbols,", len(clips), "animations,", len(files), "media files")

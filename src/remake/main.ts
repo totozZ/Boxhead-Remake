@@ -12,7 +12,29 @@ const status = document.querySelector('output')!;
 const canvas = document.querySelector('canvas')!;
 
 async function boot() {
-  const assets = await load();
+  const levels = new Map([
+    [12, 'Forest Box'],
+    [13, 'Tight 2'],
+    [15, 'Thin Line'],
+    [17, 'The Strips'],
+  ]);
+  const requested = Number(new URLSearchParams(location.search).get('room'));
+  const number = levels.has(requested) ? requested : 12;
+  const name = levels.get(number)!;
+  document.title = 'Boxhead Remake · ' + name;
+  canvas.setAttribute('aria-label', name + ' 游戏场景');
+  document.querySelector('header b')!.textContent =
+    number + ' / ' + name.toUpperCase() + ' · 僵尸与恶魔';
+  const assets = await load(number);
+  const nav = document.querySelector('nav')!;
+  for (const [id, label] of levels) {
+    const link = document.createElement('a');
+    link.textContent = id + ' ' + label.toUpperCase();
+    link.href = '?room=' + id;
+    link.title = '切换地图并新开一局';
+    if (id === number) link.setAttribute('aria-current', 'page');
+    nav.append(link);
+  }
   const renderer = new Renderer(canvas.getContext('2d')!, assets);
   let game = new Game(assets.room);
   let running = false,
@@ -55,6 +77,8 @@ async function boot() {
   window.onkeydown = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.code;
+    if (!running && e.target instanceof HTMLAnchorElement && k === 'Enter')
+      return;
     if (!running && e.target === equalSpeed && k === 'Space') return;
     if (k.startsWith('Arrow') || k === 'Space' || k === 'Slash')
       e.preventDefault();
@@ -140,7 +164,7 @@ async function boot() {
     }
     requestAnimationFrame(frame);
   }
-  if (import.meta.env.DEV) {
+  if (import.meta.env.DEV && number === 12) {
     const tick = Number(new URLSearchParams(location.search).get('replay'));
     if (Number.isInteger(tick) && tick > 0 && tick <= 4000) {
       const { forestInput } = await import('../../tests/forest-input');
