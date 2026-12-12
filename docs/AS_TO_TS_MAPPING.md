@@ -14,6 +14,6 @@
 |CMap_Decal、CThing_Creature.State_BulletHit|Game.splat、Renderer.stamp|受击姿势与跨波地面贴花。Game.hurt 与 advanceImpact 管理击退、方向恢复和输入锁定|
 |CThing_Creature_Devil、CThing_Shot_FireBall、CUpgrades.InitLists|core.ts devilRules、devilAttack、advanceFireballs|独立出生计时、锁定方向、双手中点发射、加速与接触伤害。碰撞使用二维分步近似|
 |DrawPrimitive/XSI|render.ts Renderer.sprite|按原帧表、替换部件和矩阵绘制。阴影、轮廓、透明混合待对照|
-|CSound、CInput|render.ts load、main.ts|敌人叫声按 CSound 映射到 542–545，音量 0.4。按玩家偏好仅死亡播放，独占一个声道。其他混音、双人待验证|
+|CSound、CInput|render.ts load、main.ts|敌人叫声按 CSound 映射到 542–545，原脚本音量 0.4，当前按反馈使用 0.8。按玩家偏好仅死亡播放，独占一个声道。其他混音、双人待验证|
 
 需要原版并排确认的首批问题为斜向速度、贴墙枪口、攻击起拍、原始出生顺序、受击硬直与同帧击杀计分。回放固定的是当前实现。

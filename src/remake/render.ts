@@ -56,7 +56,7 @@ export async function load(number = 12) {
     Object.entries(manifest.files).map(async ([id, file]) => {
       if (file.endsWith('.wav')) {
         const sound = new Audio(path + file);
-        if (+id >= 542 && +id <= 545) sound.volume = 0.4;
+        if (+id >= 542 && +id <= 545) sound.volume = 0.8;
         audio[+id] = sound;
         return;
       }
