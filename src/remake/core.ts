@@ -82,6 +82,25 @@ export class Game {
   player: Actor;
   enemies: Actor[] = [];
   sounds: number[] = [];
+  // Per-tick events. The renderer stamps these onto the floor exactly once.
+  splats: { x: number; y: number; variant: number; rotation: number }[] = [];
+  playerHit?: { action: string; frame: number };
+  private effectSeed: number;
+  private effectRandom() {
+    this.effectSeed = (Math.imul(1664525, this.effectSeed) + 1013904223) >>> 0;
+    return this.effectSeed / 2 ** 32;
+  }
+  private hitPose() {
+    return this.effectRandom() < 0.5 ? 'HitRear' : 'HitFront';
+  }
+  private splat(actor: Actor) {
+    this.splats.push({
+      x: actor.x + this.effectRandom() * 0.5 - 0.25,
+      y: actor.y + this.effectRandom() * 0.5 - 0.25,
+      variant: Math.floor(this.effectRandom() * 4),
+      rotation: Math.floor(this.effectRandom() * 3),
+    });
+  }
   ticks = 0;
   kills = 0;
   score = 0;
@@ -116,6 +135,7 @@ export class Game {
     readonly room: Room,
     private seed = 12,
   ) {
+    this.effectSeed = seed ^ 0x6a09e667;
     this.rewardSeed = seed;
     this.pickups = (room.pickups ?? []).map(([x, y]) => ({
       x,
@@ -394,7 +414,8 @@ export class Game {
       hit.hp -= uzi ? 35 : this.best >= 8 ? 52 : 26;
       hit.wait = 0;
       hit.frame = 0;
-      hit.animate(hit.hp <= 0 ? 'Dying' : 'HitFront', 0);
+      this.splat(hit);
+      hit.animate(hit.hp <= 0 ? 'Dying' : this.hitPose(), 0);
       if (hit.hp <= 0) this.recordKill(hit);
     }
     this.shot = {
@@ -416,6 +437,7 @@ export class Game {
     const { speed } = this.rules;
     if (z.hp <= 0) {
       if (z.action === 'Dead') z.corpseTicks--;
+      if (z.action === 'Dying') this.splat(z);
       if (z.action === 'Dying' && (z.frame += 0.34) >= 5) {
         z.animate('Dead', 0);
         z.corpseTicks = fps * 2;
@@ -423,7 +445,13 @@ export class Game {
       }
       return;
     }
-    if (z.action === 'HitFront' && (z.frame += 0.34) < 2) return;
+    if (z.action === 'HitFront' || z.action === 'HitRear') {
+      if ((z.frame += 0.34) < 2) {
+        this.splat(z);
+        return;
+      }
+      z.animate('Zombie_Stand', 0);
+    }
     if (z.wait > 0) {
       z.wait--;
       return;
@@ -438,6 +466,9 @@ export class Game {
         if (dx === u && dy === v) {
           p.hp = Math.max(0, p.hp - 50);
           this.sounds.push(540);
+          this.splat(p);
+          this.playerHit =
+            p.hp > 0 ? { action: this.hitPose(), frame: 0 } : undefined;
         }
         z.animate('Zombie_Stand', 0);
         z.wait = 10;
@@ -496,8 +527,12 @@ export class Game {
   }
   step(input: Input) {
     this.sounds.length = 0;
+    this.splats.length = 0;
+    if (this.playerHit && (this.playerHit.frame += 0.34) >= 2)
+      this.playerHit = undefined;
     if (this.result) {
       if (this.player.hp <= 0 && this.player.action !== 'Dead') {
+        this.splat(this.player);
         this.player.animate('Dying', 0.34);
         if (this.player.frame >= 5) this.player.animate('Dead', 0);
       }

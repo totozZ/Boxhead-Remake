@@ -11,6 +11,7 @@
 |CThing_Creature_Zombie、CMap_Navigation|Game.pursue、routes|距离场、目标格预留、攻击与休眠。未逐句复现转向、入场、受击状态|
 |CUpgrades、CHud|Game.spawn、setMultiplier、main.ts|普通僵尸连续波次、倍率衰减、计分、×3 自动、×5 UZI、×8 双倍手枪伤害。其他多杀奖励与恶魔待做|
 |CWorld._CreatePickup、CThing_Object_Pickup、RandomPickup|Game.recordKill、updatePickups、collect|固定点和限时掉落、格心拾取、补满生命或 UZI。重复实例、随机序列与刷新帧待对照|
+|CMap_Decal、CThing_Creature.State_BulletHit|Game.splat、Renderer.stamp|受击姿势与跨波地面贴花。玩家动作反馈不锁定输入，暂未复现击退|
 |DrawPrimitive/XSI|render.ts Renderer.sprite|按原帧表、替换部件和矩阵绘制。阴影、轮廓、透明混合待对照|
 |CSound、CInput|render.ts load、main.ts|八个音效事件和单人键盘。音频并发、音量及双人未移植|
 

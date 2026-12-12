@@ -38,7 +38,10 @@ async function boot() {
     button.textContent = action;
   }
   function start(reset = false) {
-    if (reset || game.result) game = new Game(assets.room);
+    if (reset || game.result) {
+      game = new Game(assets.room);
+      renderer.resetFloor();
+    }
     previous = performance.now();
     elapsed = 0;
     running = true;
@@ -118,6 +121,7 @@ async function boot() {
             held: down('Space', 'Slash'),
             weapon,
           });
+          renderer.stamp(game);
           weapon = undefined;
           pressed.clear();
           if (game.result) ending++;
@@ -142,6 +146,7 @@ async function boot() {
       const { forestInput } = await import('../../tests/forest-input');
       for (let i = 0; i < tick; i++) {
         game.step(forestInput(i));
+        renderer.stamp(game);
         if (i % 10 === 0) renderer.draw(game);
       }
     }

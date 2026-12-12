@@ -25,7 +25,7 @@ names = {i.text: n.text for x in tags if x.get("type") == "ExportAssetsTag"
          for i, n in zip(x[0], x[1])}
 sprites = {x.get("spriteId"): x[0] for x in tags if x.get("type") == "DefineSpriteTag"}
 bounds = {x.get("shapeId"): x.find("shapeBounds") for x in tags if x.get("shapeId")}
-images = [67, 69, 121, 123, 594, 645, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 749, 750, 751]
+images = [67, 69, 121, 123, 594, 595, 596, 597, 598, 645, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 749, 750, 751]
 sounds = [539, 540, 546, 547, 551, 553, 558, 562]
 ffdec("-selectid", ",".join(map(str, images + sounds)), "-format",
       "sprite:png,shape:png,sound:wav", "-export", "sprite,shape,sound", TMP / "out", "Boxhead_2Play.swf")
@@ -35,8 +35,8 @@ for i in images + sounds:
     pattern = f"sprites/DefineSprite_{i}/1.png" if i in images else f"sounds/{i}_*.wav"
     if i in images and str(i) in names:
         pattern = f"sprites/DefineSprite_{i}_*/1.png"
-    if i == 121:
-        pattern = "shapes/121.png"
+    if str(i) in bounds:
+        pattern = f"shapes/{i}.png"
     src, = (TMP / "out").glob(pattern)
     files[str(i)] = f"{i}.{ext}"
     shutil.copyfile(src, OUT / files[str(i)])
@@ -129,7 +129,11 @@ for key, _ in placements("678"):
     shape, matrix = next(placements(key))
     flash[key] = rect(shape, matrix)[:2]
 assert set(flash) == {"675", "677"}
-save("xsi", dict(clips=clips, materials=materials, flash=flash))
+# The four shape replacements in 599 inherit the identity matrix.
+splats = [[int(item.get("characterId")), *rect(item.get("characterId"), [1,0,0,1,0,0])[:2]]
+          for item in sprites["599"] if item.get("characterId")]
+assert [frame[0] for frame in splats] == [595, 596, 597, 598]
+save("xsi", dict(clips=clips, materials=materials, flash=flash, splats=splats))
 save("manifest", dict(symbols=names, files=files, room=125, xsi=755,
     animations={k: [len(v["frames"]),v["sequence"]] for k,v in clips.items()}))
 print(len(names), "symbols,", len(clips), "animations,", len(files), "media files")

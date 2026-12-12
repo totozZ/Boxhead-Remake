@@ -288,3 +288,40 @@ describe('eight-way movement', () => {
     expect(g.player.dir).toBe(4);
   });
 });
+
+describe('hit feedback', () => {
+  it('plays both reaction clips with deterministic per-tick decals', () => {
+    const reactions = new Set<string>();
+    const variants = new Set<number>();
+    for (const seed of [12, 1000, 2000, 3000, 4000]) {
+      const g = new Game(room, seed);
+      const z = new Actor(12.5, 10.5);
+      g.enemies.push(z);
+      g.step({ ...idle, fire: true });
+      reactions.add(z.action);
+      for (const mark of g.splats) {
+        variants.add(mark.variant);
+        expect(Math.abs(mark.x - z.x)).toBeLessThanOrEqual(0.25);
+        expect(Math.abs(mark.y - z.y)).toBeLessThanOrEqual(0.25);
+        expect(mark.rotation).toBeLessThan(3);
+      }
+      advance(g, 6);
+      expect(g.splats).toHaveLength(0);
+      expect(z.action).not.toMatch(/^Hit/);
+    }
+    expect(reactions).toEqual(new Set(['HitFront', 'HitRear']));
+    expect(variants.size).toBeGreaterThan(1);
+  });
+  it('ends the player reaction without changing movement or heading', () => {
+    const g = new Game(room);
+    g.enemies.push(new Actor(11.5, 10.5));
+    advance(g, 18);
+    expect(g.playerHit?.action).toMatch(/^Hit(Front|Rear)$/);
+    expect(g.splats).toHaveLength(1);
+    g.step({ ...idle, x: -1, y: -1, equalSpeed: true });
+    expect(g.player.dir).toBe(5);
+    expect(g.player.x).toBeCloseTo(10.5 - 0.16 * Math.SQRT1_2);
+    advance(g, 5);
+    expect(g.playerHit).toBeUndefined();
+  });
+});

@@ -18,6 +18,7 @@ type Clip = {
   sequence: number[];
 };
 type Xsi = {
+  splats: [number, number, number][];
   flash: Record<number, Pair>;
   clips: Record<string, Clip>;
   materials: Record<string, { mColor?: number }>;
@@ -59,6 +60,7 @@ export async function load() {
     }),
   );
   if (
+    !xsi.splats ||
     !images[645] ||
     !audio[551] ||
     !room.pickupOrigin ||
@@ -125,31 +127,56 @@ export class Renderer {
     private c: Context,
     private assets: Assets,
   ) {
-    const { room, images } = assets;
-    const f = (this.floor = surface(room.size[0] * 32, room.size[1] * 32));
+    const { room } = assets;
+    this.floor = surface(room.size[0] * 32, room.size[1] * 32);
+    this.resetFloor();
+  }
+  resetFloor() {
+    const { room, images } = this.assets;
+    const f = this.floor;
+    f.clearRect(0, 0, f.canvas.width, f.canvas.height);
     for (const [id, m, origin] of room.floor) {
       f.save();
       f.transform(...m);
       f.drawImage(images[id], ...origin);
       f.restore();
     }
-    for (const [x, y] of room.blocks) f.drawImage(images[121], x - 45, y - 59);
   }
-  private sprite(actor: Actor, player: boolean, weapon: number) {
+  stamp(game: Game) {
+    const f = this.floor;
+    for (const mark of game.splats) {
+      const [id, x, y] = this.assets.xsi.splats[mark.variant];
+      f.save();
+      f.translate(mark.x * 32, mark.y * 32);
+      f.scale(1, 0.6);
+      f.rotate((mark.rotation * 2 * Math.PI) / 3);
+      f.drawImage(this.assets.images[id], x, y);
+      f.restore();
+    }
+  }
+  private sprite(
+    actor: Actor,
+    player: boolean,
+    weapon: number,
+    reaction?: Game['playerHit'],
+  ) {
     const {
       xsi: { clips, materials },
       images,
     } = this.assets;
-    const name = actor.action;
+    const name = reaction?.action ?? actor.action;
     const group = player
-      ? actor.hp <= 0
+      ? actor.hp <= 0 || reaction
         ? 'Player_'
         : weapon === 1
           ? 'Player_Handgun_'
           : 'Player_UZI_'
       : 'Zombie_';
     const clip = clips[group + name];
-    const { dir, frame } = clipFrame(clip, actor);
+    const { dir, frame } = clipFrame(
+      clip,
+      reaction ? { dir: actor.dir, frame: reaction.frame } : actor,
+    );
     const key = [group, name, dir, frame].join('/');
     const existing = this.cache.get(key);
     if (existing) return existing;
@@ -237,14 +264,20 @@ export class Renderer {
     c.save();
     c.translate(-x, -y);
     c.drawImage(this.floor.canvas, 0, 0);
-    for (const z of enemies)
-      if (z.hp <= 0) c.drawImage(images[594], z.x * 32 - 30, z.y * 32 - 27);
+    // Draw obstacle bases above the stained floor, keeping wall faces clean.
+    for (const [bx, by] of room.blocks)
+      c.drawImage(images[121], bx - 45, by - 59);
     const layers = [...enemies, p].map((a) => ({
       depth: a.hp <= 0 ? -1 : a.y * 32,
       draw: () => {
         if (a !== p) c.globalAlpha = a.opacity;
         c.drawImage(
-          this.sprite(a, a === p, game.weapon),
+          this.sprite(
+            a,
+            a === p,
+            game.weapon,
+            a === p && !shot ? game.playerHit : undefined,
+          ),
           Math.round(a.x * 32) - 64,
           Math.round(a.y * 32) - 80,
         );
