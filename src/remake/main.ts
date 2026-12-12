@@ -62,6 +62,7 @@ async function boot() {
   }
   function start(reset = false) {
     if (reset || game.result) {
+      lastVoice?.pause();
       game = new Game(assets.room);
       renderer.resetFloor();
     }
@@ -129,6 +130,7 @@ async function boot() {
       ' s' +
       (game.pickupMessage ? '  ·  ' + game.pickupMessage : '');
   }
+  let lastVoice: HTMLAudioElement | undefined;
   let ending = 0;
   function frame(now: number) {
     if (running) {
@@ -153,6 +155,11 @@ async function boot() {
           fire = false;
           for (const id of game.sounds) {
             const sound = assets.audio[id];
+            // Long enemy samples share one channel during rapid kills.
+            if (id >= 542 && id <= 545) {
+              lastVoice?.pause();
+              lastVoice = sound;
+            }
             sound.currentTime = 0;
             sound.play().catch(() => {
               status.title = '音频播放被阻止';

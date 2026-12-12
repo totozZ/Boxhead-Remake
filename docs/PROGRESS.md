@@ -2,6 +2,10 @@
 
 每次开工先通读 [PLAN.md](PLAN.md)。本轮处于独立网页首个可玩闭环，尚未达到逐帧复原。工作区已有本地资源，npm run remake 启动 5174。新副本先 npm ci、npm run extract。参考站 npm run dev -- --host 127.0.0.1，端口 5173。
 
+## 12 月 13 日 · 敌人音效
+
+原脚本 State_BulletHit_Init 和 State_Dying_Init 都调用音效，CSound 将带编号的声音指向 Ambience 1–4。按反馈，独立版只在死亡触发一次，保留落地声，长音频共用单声道播放通道。需重新执行 npm run extract。两种枪的非致命和击杀事件已测，实际听感待确认。
+
 ## 12 月 13 日 · 跨格寻路
 
 缓存静态地图的八方向邻接表，复用寻路队列和距离数组。动态角色占位仍由追踪逻辑判定。45 项测试、五图回放、独立构建和 Firefox 大图启动检查通过。npm run bench:routes 的 1200 帧状态摘要与优化前相同，耗时与测试范围见 PERFORMANCE.md。下一步核对剩余地图所需的场景物件与动态阻挡，继续原版逐帧对照。

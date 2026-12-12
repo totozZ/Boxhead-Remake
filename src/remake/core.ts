@@ -121,6 +121,7 @@ export class Game {
   private multikill = 0;
   private multikillTimer = 0;
   private rewardSeed: number;
+  private voiceSeed: number;
   player: Actor;
   enemies: Actor[] = [];
   sounds: number[] = [];
@@ -190,6 +191,7 @@ export class Game {
   ) {
     this.effectSeed = seed ^ 0x6a09e667;
     this.rewardSeed = seed;
+    this.voiceSeed = seed ^ 0x243f6a88;
     this.pickups = (room.pickups ?? []).map(([x, y]) => ({
       x,
       y,
@@ -427,6 +429,9 @@ export class Game {
     this.decay = comboTicks(this.multiplier);
   }
   private recordKill(z: Actor) {
+    // One quiet vocalization on death, never on a nonlethal hit.
+    this.voiceSeed = (Math.imul(1664525, this.voiceSeed) + 1013904223) >>> 0;
+    this.sounds.push(542 + (this.voiceSeed >>> 30));
     this.kills++;
     this.waveKills++;
     this.setMultiplier(this.multiplier + 1);
@@ -567,7 +572,6 @@ export class Game {
     this.sounds.push(uzi ? 562 : 558);
     if (!hit && Number.isFinite(wall)) this.sounds.push(553);
     else if (hit) {
-      this.sounds.push(547);
       this.hurt(hit, startX, startY, uzi ? 35 : this.best >= 8 ? 52 : 26);
     }
     this.shot = {

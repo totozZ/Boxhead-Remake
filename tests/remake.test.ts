@@ -11,6 +11,39 @@ const idle = { x: 0, y: 0, fire: false };
 function advance(g: Game, n: number) {
   for (let i = 0; i < n; i++) g.step(idle);
 }
+describe('enemy sounds', () => {
+  for (const weapon of [1, 2] as const) {
+    it(
+      'plays one death voice and no nonlethal cries for slot ' + weapon,
+      () => {
+        const g = new Game(room);
+        g.best = 5;
+        const z = new Actor(12.5, 10.5);
+        g.enemies.push(z);
+        const shots = weapon === 1 ? 4 : 3;
+        for (let i = 0; i < shots; i++) {
+          g.step({ ...idle, weapon, fire: true });
+          expect(g.sounds[0]).toBe(weapon === 1 ? 558 : 562);
+          if (i < shots - 1) {
+            expect(z.hp).toBeGreaterThan(0);
+            expect(g.sounds).toHaveLength(1);
+            advance(g, g.cooldown - 1);
+          }
+        }
+        expect(z.hp).toBe(0);
+        expect(g.sounds).toHaveLength(2);
+        expect([542, 543, 544, 545]).toContain(g.sounds[1]);
+        const later: number[] = [];
+        for (let i = 0; i < 20; i++) {
+          g.step(idle);
+          later.push(...g.sounds);
+        }
+        expect(later).toEqual([539]);
+      },
+    );
+  }
+});
+
 describe('single room', () => {
   it('does not connect diagonal regions through a sealed corner', () => {
     const g = new Game({

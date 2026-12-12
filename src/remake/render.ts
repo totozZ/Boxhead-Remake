@@ -55,7 +55,9 @@ export async function load(number = 12) {
   await Promise.all(
     Object.entries(manifest.files).map(async ([id, file]) => {
       if (file.endsWith('.wav')) {
-        audio[+id] = new Audio(path + file);
+        const sound = new Audio(path + file);
+        if (+id >= 542 && +id <= 545) sound.volume = 0.4;
+        audio[+id] = sound;
         return;
       }
       const img = new Image();
@@ -77,6 +79,7 @@ export async function load(number = 12) {
     !xsi.splats ||
     !images[645] ||
     !audio[551] ||
+    [542, 543, 544, 545].some((id) => !audio[id]) ||
     !room.pickupOrigin ||
     !room.origins ||
     !xsi.flash ||
