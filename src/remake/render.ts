@@ -1,4 +1,4 @@
-import type { Actor, Game, Room, Pair } from './core';
+import { fps, type Actor, type Game, type Room, type Pair } from './core';
 
 type Model = {
   Empty: boolean;
@@ -208,12 +208,16 @@ export class Renderer {
       if (z.hp <= 0) c.drawImage(images[594], z.x * 32 - 30, z.y * 32 - 27);
     const layers = [...enemies, p].map((a) => ({
       depth: a.hp <= 0 ? -1 : a.y * 32,
-      draw: () =>
+      draw: () => {
+        if (a !== p && a.action === 'Dead')
+          c.globalAlpha = Math.max(0, Math.min(1, a.corpseTicks / fps));
         c.drawImage(
           this.sprite(a, a === p, game.weapon),
           Math.round(a.x * 32) - 64,
           Math.round(a.y * 32) - 80,
-        ),
+        );
+        c.globalAlpha = 1;
+      },
     }));
     for (const [bx, by] of room.blocks)
       layers.push({

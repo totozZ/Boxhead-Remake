@@ -25,13 +25,25 @@ const directions = [
 ];
 const direction = (x: number, y: number) =>
   (Math.round((Math.atan2(y, x) * 4) / Math.PI) + 8) % 8;
-const speed = 0.02 * 1.1; // CUpgrades, level 1
+// CUpgrades.InitLists builds 100 rows. Later waves reuse the last row.
+export function waveRules(wave: number) {
+  const level = Math.min(100, wave);
+  const total = 10 + 5 * (level - 1);
+  return {
+    total,
+    limit: Math.min(total, 60),
+    spawnDelay: Math.max(fps - level + 1, 1),
+    speed: 0.02 * Math.min(1 + (level / 100) * 10, 5),
+  };
+}
+
 export class Actor {
   hp = 100;
   dir = 0;
   action = 'Stand';
   frame = 0;
   wait = 0;
+  corpseTicks = 0;
   target?: Pair;
   constructor(
     public x: number,
@@ -56,7 +68,11 @@ export class Game {
   private decay = 0;
   weapon: 1 | 2 = 1;
   ammo = 100;
-  remaining = 10;
+  wave = 1;
+  rules = waveRules(this.wave);
+  waveKills = 0;
+  remaining = this.rules.total;
+  private spawnTimer = this.rules.spawnDelay;
   cooldown = 0;
   shot?: {
     dir: number;
@@ -80,11 +96,22 @@ export class Game {
         for (let x = l; x < r; x++) this.blocked.add(this.key(x, y));
   }
   get result() {
-    return this.player.hp <= 0
-      ? 'GAME OVER'
-      : this.kills === 10
-        ? 'ROOM CLEAR'
-        : '';
+    return this.player.hp <= 0 ? 'GAME OVER' : '';
+  }
+  private updateWave() {
+    // Keep corpses until the death animation and fade have completed.
+    if (this.enemies.some((z) => z.corpseTicks < 0))
+      this.enemies = this.enemies.filter((z) => z.corpseTicks >= 0);
+    if (!this.remaining && !this.enemies.length) {
+      this.rules = waveRules(++this.wave);
+      this.waveKills = 0;
+      this.remaining = this.rules.total;
+      this.spawnTimer = this.rules.spawnDelay;
+      return;
+    }
+    const alive = this.rules.total - this.remaining - this.waveKills;
+    if (this.remaining && alive < this.rules.limit && this.spawnTimer-- <= 0)
+      this.spawn();
   }
   private key(x: number, y: number) {
     return Math.floor(y) * this.room.size[0] + Math.floor(x);
@@ -151,6 +178,7 @@ export class Game {
         continue;
       this.enemies.push(new Actor(x + 0.5, y + 0.5));
       this.remaining--;
+      this.spawnTimer = this.rules.spawnDelay;
       break;
     }
   }
@@ -185,6 +213,7 @@ export class Game {
         hit.animate(hit.hp <= 0 ? 'Dying' : 'HitFront', 0);
         if (hit.hp <= 0) {
           this.kills++;
+          this.waveKills++;
           this.setMultiplier(this.multiplier + 1);
           this.score += 100 * this.multiplier;
         }
@@ -202,9 +231,12 @@ export class Game {
   }
   private pursue(z: Actor) {
     const p = this.player;
+    const { speed } = this.rules;
     if (z.hp <= 0) {
+      if (z.action === 'Dead') z.corpseTicks--;
       if (z.action === 'Dying' && (z.frame += 0.34) >= 5) {
         z.animate('Dead', 0);
+        z.corpseTicks = fps * 2;
         this.sounds.push(539);
       }
       return;
@@ -308,7 +340,7 @@ export class Game {
     if (input.weapon === 1 || this.ammo === 0) this.weapon = 1;
     if (input.weapon === 2 && this.best >= 5 && this.ammo > 0) this.weapon = 2;
     if ((fire || (input.held && this.best >= 3)) && !this.cooldown) this.fire();
-    if (this.remaining && this.ticks % 26 === 0) this.spawn();
+    this.updateWave();
     this.routes();
     for (const z of this.enemies) this.pursue(z);
   }

@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { Game, fps } from './core';
 import { load, Renderer } from './render';
 
@@ -86,8 +87,15 @@ async function boot() {
           (game.best >= 5 ? '   [2] UZI' : '');
     document.querySelector('#score')!.textContent =
       game.score + '  ×' + game.multiplier;
-    kills.textContent = game.kills + ' / 10';
-    status.textContent = 'WAVE 01  ·  ' + (game.ticks / fps).toFixed(1) + ' s';
+    kills.textContent = game.waveKills + ' / ' + game.rules.total;
+    status.textContent =
+      'WAVE ' +
+      String(game.wave).padStart(2, '0') +
+      '  ·  ' +
+      (game.waveKills === game.rules.total ? '清场' : '累计 ' + game.kills) +
+      '  ·  ' +
+      (game.ticks / fps).toFixed(1) +
+      ' s';
   }
   let ending = 0;
   function frame(now: number) {
@@ -123,8 +131,18 @@ async function boot() {
     }
     requestAnimationFrame(frame);
   }
+  if (import.meta.env.DEV) {
+    const tick = Number(new URLSearchParams(location.search).get('replay'));
+    if (Number.isInteger(tick) && tick > 0 && tick <= 1340) {
+      const { forestInput } = await import('../../tests/forest-input');
+      for (let i = 0; i < tick; i++) {
+        game.step(forestInput(i));
+        if (i % 10 === 0) renderer.draw(game);
+      }
+    }
+  }
   draw();
-  show('', '开始游戏');
+  show('', game.ticks ? '继续回放后的游戏' : '开始游戏');
   requestAnimationFrame(frame);
 }
 boot().catch((error) => {

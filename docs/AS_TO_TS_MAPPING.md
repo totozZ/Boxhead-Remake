@@ -9,7 +9,7 @@
 |Thing/Creature/CThing_Creature_Player|Game.step、free|每轴 0.16、200 HP、回血已接入。滑墙和实体挤压近似|
 |Thing/Weapon、Shot、Affect|Game.fire|手枪与 UZI，射线从玩家中心出发，近似圆形命中，无完整击退|
 |CThing_Creature_Zombie、CMap_Navigation|Game.pursue、routes|距离场、目标格预留、攻击与休眠。未逐句复现转向、入场、受击状态|
-|CUpgrades、CHud|Game.spawn、setMultiplier、main.ts|首波、倍率衰减、计分、×3 自动、×5 UZI、×8 双倍手枪伤害。多杀奖励和后续等级待做|
+|CUpgrades、CHud|Game.spawn、setMultiplier、main.ts|普通僵尸连续波次、倍率衰减、计分、×3 自动、×5 UZI、×8 双倍手枪伤害。多杀奖励与恶魔待做|
 |DrawPrimitive/XSI|render.ts Renderer.sprite|按原帧表、替换部件和矩阵绘制。阴影、轮廓、透明混合待对照|
 |CSound、CInput|render.ts load、main.ts|七个音效事件和单人键盘。音频并发、音量及双人未移植|
 

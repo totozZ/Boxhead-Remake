@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Actor, Game, Room } from '../src/remake/core';
+import { Actor, Game, Room, waveRules } from '../src/remake/core';
 
 const room: Room = {
   size: [30, 30],
@@ -83,5 +83,48 @@ describe('single room', () => {
     expect(g.player.hp).toBe(150);
     g.step(idle);
     expect(g.player.hp).toBeCloseTo(150 + 200 / 750);
+  });
+});
+
+describe('wave progression', () => {
+  it('caps simultaneous spawns, speed and difficulty independently', () => {
+    expect(waveRules(1)).toMatchObject({ total: 10, spawnDelay: 25 });
+    expect(waveRules(2).speed).toBeCloseTo(0.024);
+    expect(waveRules(12)).toMatchObject({ total: 65, limit: 60 });
+    expect(waveRules(100)).toEqual({
+      total: 505,
+      limit: 60,
+      spawnDelay: 1,
+      speed: 0.1,
+    });
+    expect(waveRules(101)).toEqual(waveRules(100));
+  });
+  it('retries a blocked spawn on the next tick', () => {
+    const g = new Game(room);
+    advance(g, 26);
+    g.enemies[0].wait = 30;
+    advance(g, 26);
+    expect(g.remaining).toBe(9);
+    g.enemies[0].x = 2.5;
+    advance(g, 1);
+    expect(g.remaining).toBe(8);
+  });
+  it('finishes the death animation, fades and releases corpses before advancing', () => {
+    const g = new Game(room);
+    g.remaining = 0;
+    g.waveKills = 9;
+    const z = new Actor(12, 10.5);
+    z.hp = 26;
+    g.enemies.push(z);
+    g.step({ ...idle, fire: true });
+    advance(g, 14);
+    expect(z.corpseTicks).toBe(50);
+    advance(g, 51);
+    expect(g.wave).toBe(1);
+    advance(g, 1);
+    expect(g.wave).toBe(2);
+    expect(g.enemies).toHaveLength(0);
+    expect(g.waveKills).toBe(0);
+    expect(g.score).toBe(200);
   });
 });
