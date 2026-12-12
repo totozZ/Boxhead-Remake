@@ -247,3 +247,44 @@ describe('supply pickups', () => {
     expect(g.pickups).toHaveLength(0);
   });
 });
+
+describe('eight-way movement', () => {
+  it.each([
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+  ])('compares classic and equal-speed distances for (%i, %i)', (x, y) => {
+    for (const equalSpeed of [false, true]) {
+      const g = new Game(room);
+      for (let i = 0; i < 25; i++) g.step({ ...idle, x, y, equalSpeed });
+      const dx = g.player.x - room.start[0],
+        dy = g.player.y - room.start[1];
+      expect(Math.hypot(dx, dy)).toBeCloseTo(
+        equalSpeed ? 4 : 4 * Math.hypot(x, y),
+        10,
+      );
+      const dir = (Math.round((Math.atan2(y, x) * 4) / Math.PI) + 8) % 8;
+      g.step({ ...idle, equalSpeed, fire: true });
+      expect(g.shot?.dir).toBe(dir);
+      expect(g.player.action).toBe('Stand');
+    }
+  });
+  it('can switch modes and release one key without residual movement', () => {
+    const g = new Game(room);
+    g.step({ ...idle, x: -1, y: -1 });
+    g.step({ ...idle, x: -1, y: -1, equalSpeed: true });
+    const x = 10.5 - 0.16 - 0.16 * Math.SQRT1_2;
+    expect(g.player.x).toBeCloseTo(x);
+    expect(g.player.y).toBeCloseTo(x);
+    expect(g.player.dir).toBe(5);
+    g.step({ ...idle, x: -1, equalSpeed: true });
+    expect(g.player.x).toBeCloseTo(x - 0.16);
+    expect(g.player.y).toBeCloseTo(x);
+    expect(g.player.dir).toBe(4);
+  });
+});

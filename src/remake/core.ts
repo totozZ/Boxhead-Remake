@@ -12,6 +12,7 @@ export type Input = {
   y: number;
   fire: boolean;
   held?: boolean;
+  equalSpeed?: boolean;
   weapon?: 1 | 2;
 };
 export const fps = 25;
@@ -511,7 +512,9 @@ export class Game {
     if (x || y) p.dir = direction(x, y);
     const oldX = p.x,
       oldY = p.y;
-    this.move(x * 0.16, y * 0.16);
+    // Classic AS2 ScaleN multiplies both axes independently.
+    const step = input.equalSpeed ? 0.16 / Math.max(1, Math.hypot(x, y)) : 0.16;
+    this.move(x * step, y * step);
     p.animate(oldX === p.x && oldY === p.y ? 'Stand' : 'Walk', 0.32);
     if (this.cooldown) this.cooldown--;
     if (this.shot && this.shot.until <= this.ticks) this.shot = undefined;

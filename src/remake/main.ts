@@ -5,6 +5,7 @@ import { load, Renderer } from './render';
 const panel = document.querySelector<HTMLElement>('#panel')!;
 const title = document.querySelector('strong')!;
 const button = document.querySelector('button')!;
+const equalSpeed = document.querySelector<HTMLInputElement>('#equal-speed')!;
 const hp = document.querySelector('span')!;
 const kills = document.querySelector('#kills')!;
 const status = document.querySelector('output')!;
@@ -51,6 +52,7 @@ async function boot() {
   window.onkeydown = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.code;
+    if (!running && e.target === equalSpeed && k === 'Space') return;
     if (k.startsWith('Arrow') || k === 'Space' || k === 'Slash')
       e.preventDefault();
     if (e.repeat) return;
@@ -111,6 +113,7 @@ async function boot() {
           game.step({
             x: down('ArrowLeft', 'KeyA') ? -1 : +down('ArrowRight', 'KeyD'),
             y: down('ArrowUp', 'KeyW') ? -1 : +down('ArrowDown', 'KeyS'),
+            equalSpeed: equalSpeed.checked,
             fire,
             held: down('Space', 'Slash'),
             weapon,
