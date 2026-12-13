@@ -35,6 +35,12 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
   let snapshotRate = 0;
   let retryable = false;
   let lobbyEpoch = 0, waiting = false;
+  let offlineTitle = '', shownSeconds = Infinity;
+  function showRemaining(seconds: number) {
+    if (!offlineTitle || !Number.isInteger(seconds) || seconds < 0 || seconds >= shownSeconds) return;
+    shownSeconds = seconds;
+    hooks.lobby(offlineTitle, '你是 P' + (index+1) + '　等待断线重连 · 剩余 ' + seconds + ' 秒', '');
+  }
   function input(value: Input) {
     if (!active || socket.readyState !== 1) return;
     const now = Date.now();
@@ -115,6 +121,9 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         lobbyEpoch = m.epoch;
         waiting = ready;
         const label = m.finished ? 'GAME OVER · ' + m.score : '房间 ' + code;
+        offlineTitle = offline ? label : '';
+        shownSeconds = Infinity;
+        if (offline && Number.isInteger(m.seconds) && m.seconds >= 0) return showRemaining(m.seconds);
         const other = m.seats[1 - index];
         hooks.lobby(label, '你是 P' + (index + 1) + '　' +
           (offline ? '等待断线重连' : !other ? '等待好友加入' : other === 'ready' ? '队友已准备' : '队友未准备') +
@@ -122,6 +131,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
           offline || (ready && other === 'ready') ? '' : ready ? '取消准备' :
             m.finished ? '再来一局' : m.ticks ? '准备继续' : '准备');
       } else if (m.type === 'start') {
+        offlineTitle = '';
         waiting = false;
         active = true;
         measured = Date.now();
@@ -140,6 +150,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         hooks.state(m.state);
         if (lastMessage - measured >= 1000) report(lastMessage);
       } else if (m.type === 'pong') {
+        if (m.epoch === lobbyEpoch) showRemaining(m.seconds);
         ping = Math.max(0, Date.now() - m.time);
         stale = m.stale;
         if (m.epoch === epoch) delay = Math.max(0, m.frame - frame) + Math.round(ping / 80);
@@ -147,6 +158,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     };
     socket.onclose = e => {
       if (stopped || current !== socket) return;
+      offlineTitle = '';
       active = false;
       if (e.code >= 4000 && e.reason !== 'busy' && e.reason !== 'timeout') {
         stopped = true;

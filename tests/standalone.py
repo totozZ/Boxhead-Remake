@@ -11,7 +11,7 @@ host = subprocess.Popen(['node', '.local/host/game.cjs'], cwd=root,
 try:
     url = host.stdout.readline().strip()
     assert url.startswith('http://127.0.0.1:'), url
-    for test in [['touch.py'],['wechat.py','--online'],['wechat.py','--compact','--online'],['weak_network.py'],['online.py']]:
+    for test in [['expiry.py'],['touch.py'],['wechat.py','--online'],['wechat.py','--compact','--online'],['weak_network.py'],['online.py']]:
         subprocess.run([sys.executable,'-X','utf8','tests/'+test[0],*test[1:]],
                        cwd=root,env={**os.environ,'REMAKE_URL':url},check=True,timeout=100)
 finally:

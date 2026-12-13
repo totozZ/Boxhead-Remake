@@ -10,6 +10,14 @@ import { isCharacter, type Character } from '../src/remake/characters';
 
 const idle = (): Input => ({ x: 0, y: 0, fire: false });
 const timing = channel('boxhead.rooms.tick');
+const retentionMs = 30000;
+function remaining(r: Room, now = Date.now()) {
+  let ms = Infinity;
+  for (const seat of r.seats) {
+    if (!seat.socket) ms = Math.min(ms, seat.last + retentionMs - now);
+  }
+  return ms === Infinity ? undefined : Math.max(0,Math.ceil(ms / 1000));
+}
 type Seat = {
   character: Character;
   compressed?: boolean;
@@ -46,10 +54,11 @@ export function attachRooms(server: Server, loadMap = localMap) {
   function lobby(r: Room) {
     // Include the final frame even when the normal stream skipped a busy socket.
     const checkpoint = r.game?.ticks ? snapshot(r.game) : undefined;
+    const seconds = remaining(r);
     for (const s of r.seats) {
       s.input = idle();
       send(s.socket, { type: 'lobby', checkpoint, epoch: r.epoch, frame: r.frame, seats: r.seats.map(p => !p.socket ? 'offline' : p.ready ? 'ready' : 'waiting'),
-        characters: r.seats.map(p => p.character), canChoose: !s.ready && (!r.game || r.finished),
+        seconds, characters: r.seats.map(p => p.character), canChoose: !s.ready && (!r.game || r.finished),
         finished: r.finished, ticks: r.game?.ticks ?? 0, score: r.game?.score ?? 0 });
     }
   }
@@ -73,6 +82,10 @@ export function attachRooms(server: Server, loadMap = localMap) {
         }
         const r = rooms.get(code);
         if (!r) return ws.close(4000, 'missing');
+        if (remaining(r) === 0) {
+          closeRoom(r,'expired');
+          return ws.close(4000,'expired');
+        }
         let s = r.seats.find(p => p.key === m.key);
         if (!s) {
           if (m.key) return ws.close(4000, 'expired');
@@ -98,7 +111,8 @@ export function attachRooms(server: Server, loadMap = localMap) {
       }
       if (seat.socket !== ws || !rooms.has(room.code)) return;
       seat.last = Date.now();
-      if (m.type === 'ping') return send(ws, { type: 'pong', time: m.time, frame: room.frame, epoch: room.epoch, stale: seat.stale });
+      if (m.type === 'ping') return send(ws, { type: 'pong', time: m.time, frame: room.frame,
+        epoch: room.epoch, stale: seat.stale, seconds: remaining(room) });
       if (m.type === 'leave') return closeRoom(room, seat === room.seats[0] ? 'host-left' : 'guest-left');
       if (m.type === 'character') {
         if (seat.ready || (room.game && !room.finished) || !isCharacter(m.character) || seat.character === m.character) return;
@@ -170,7 +184,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
     let steps = 0, logicMs = 0;
     for (const r of rooms.values()) {
       const now = Date.now();
-      if (r.seats.some(s => !s.socket && now - s.last > 30000)) {
+      if (remaining(r,now) === 0) {
         closeRoom(r, 'expired');
         continue;
       }

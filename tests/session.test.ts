@@ -29,6 +29,22 @@ function setup(resumeKey = '') {
   return { socket, sockets, client, message, sent, state, stats, roster, lobby, end };
 }
 
+it('counts down server time only while a teammate is offline', () => {
+  const {client,message,lobby} = setup();
+  const room = {type:'lobby',epoch:1,seats:['waiting','offline'],seconds:17};
+  const heartbeat = {type:'pong',epoch:1,frame:0,time:Date.now(),stale:0};
+  message(room);
+  expect(lobby).toHaveBeenLastCalledWith('房间 010123456',expect.stringContaining('剩余 17 秒'),'');
+  message({...heartbeat,seconds:16});
+  message({...heartbeat,seconds:17});
+  message({...heartbeat,seconds:15,epoch:0});
+  expect(lobby).toHaveBeenLastCalledWith('房间 010123456',expect.stringContaining('剩余 16 秒'),'');
+  message({...room,seats:['waiting','waiting']});
+  message({...heartbeat,seconds:14});
+  expect(lobby).toHaveBeenLastCalledWith('房间 010123456',expect.stringContaining('队友未准备'),'准备');
+  client.leave();
+});
+
 it('withdraws only confirmed readiness in the current lobby and ignores clicks after start', () => {
   const {client,message,sent,lobby} = setup();
   const room = {type:'lobby',epoch:4,ticks:75,seats:['waiting','waiting']};

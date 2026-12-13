@@ -123,6 +123,9 @@ with sync_playwright() as pw:
         assert page.evaluate("'LAN 192.168.2.5' in labels")
         if '--online' in sys.argv:
             web = browser.new_page()
+            web.add_init_script("""window.WebSocket=class extends WebSocket {
+               constructor(...args){super(...args);if(this.url.endsWith('/play'))window.peer=this}
+            }""")
             web.set_default_timeout(5000)
             page.set_default_timeout(5000)
             web.goto(base+'?mode=coop&room=18&difficulty=1')
@@ -174,6 +177,11 @@ with sync_playwright() as pw:
             page.wait_for_function("'准备继续' in labels")
             web.locator("button").wait_for()
             assert page.evaluate("sceneCanvas.toDataURL()") == web.locator("canvas").first.evaluate("c=>c.toDataURL()")
+            web.evaluate("peer.close()")
+            page.wait_for_function("Object.keys(labels).some(s=>s.includes('等待断线重连 · 剩余 30 秒'))")
+            page.evaluate("window.labels={}")
+            page.wait_for_function("'准备继续' in labels")
+            assert page.evaluate("!Object.keys(labels).some(s=>s.includes('剩余'))")
             page.evaluate("peer.close()")
             page.wait_for_function("'正在重连' in labels")
             page.wait_for_function("'准备继续' in labels")
