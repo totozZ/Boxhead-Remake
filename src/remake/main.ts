@@ -12,6 +12,7 @@ const hp = document.querySelector('span')!;
 const secondHud = document.querySelector<HTMLElement>('#second')!;
 const controls = document.querySelector<HTMLElement>('#controls')!;
 const soloControls = controls.textContent;
+const left = document.querySelector<HTMLSelectElement>('#left')!;
 const target = document.querySelector<HTMLSelectElement>('#target')!;
 const mode = document.querySelector<HTMLSelectElement>('#mode')!;
 const skin2 = document.querySelector<HTMLSelectElement>('#skin2')!;
@@ -63,7 +64,7 @@ async function boot() {
   for (const name of characters) skin2.add(new Option(name.toUpperCase(), name));
   skin2.value = 'Bond';
   if (!replay) {
-    for (const select of [difficulty, speed, mode, skin2, target]) {
+    for (const select of [difficulty, speed, mode, skin2, target, left]) {
       const value = params.get(select.id);
       if (value && Array.from(select.options).some((o) => o.value === value))
         select.value = value;
@@ -84,6 +85,8 @@ async function boot() {
       if (select.value === (select === speed ? '1' : '0')) url.searchParams.delete(select.id);
       else url.searchParams.set(select.id, select.value);
     }
+    if (mode.value === 'duel' && left.value === 'p2') url.searchParams.set('left', 'p2');
+    else url.searchParams.delete('left');
     if (mode.value === 'duel') url.searchParams.set('target', target.value);
     else url.searchParams.delete('target');
     if (mode.value !== 'solo') {
@@ -120,7 +123,8 @@ async function boot() {
   renderer.character = characters.find((name) => name === selected) ?? 'Swat';
   function updateLinks() {
     partnerChoice.hidden = mode.value === 'solo';
-    target.closest('label')!.hidden = mode.value !== 'duel';
+    renderer.swapped = mode.value === 'duel' && left.value === 'p2';
+    left.closest('label')!.hidden = target.closest('label')!.hidden = mode.value !== 'duel';
     difficulty.closest('label')!.hidden = devils.closest('label')!.hidden = mode.value === 'duel';
     renderer.partnerCharacter = characters[skin2.selectedIndex];
     for (const link of nav.querySelectorAll('a')) {
@@ -131,7 +135,7 @@ async function boot() {
     }
   }
   updateLinks();
-  target.onchange = mode.onchange = skin2.onchange = difficulty.onchange = speed.onchange = devils.onchange = () => {
+  left.onchange = target.onchange = mode.onchange = skin2.onchange = difficulty.onchange = speed.onchange = devils.onchange = () => {
     mixer.play(564);
     const url = new URL(location.href);
     setRules(url);
@@ -188,7 +192,7 @@ async function boot() {
     rules.hidden = !!game.ticks && !game.result;
     panel.hidden = false;
     title.textContent = label;
-    summary.textContent = label && game.ticks
+    summary.textContent = label && (game.ticks || game.target)
       ? game.target ? 'P1  ' + game.duelScore + '  P2' : '得分 ' + game.score + '　最高 ×' + game.best + '　击杀 ' + game.kills +
         '\n第 ' + game.wave + ' 波　生存 ' + (game.ticks / game.rate).toFixed(1) + ' 秒'
       : '';
@@ -263,7 +267,7 @@ async function boot() {
   const down = (a: string, b: string) =>
     keys.has(a) || keys.has(b) || pressed.has(a) || pressed.has(b);
   function readout(state: PlayerState) {
-    if (!state.actor.hp) return state.respawn
+    if (!state.actor.hp) return !game.result && state.respawn
       ? '复活 ' + Math.max(0, state.respawn / game.rate).toFixed(1) + 's' : '倒地';
     return state.weapon === 3 ? 'SHOTGUN ' + state.shells :
       state.weapon === 2 ? 'UZI ' + state.ammo : 'PISTOL ∞';
@@ -275,6 +279,8 @@ async function boot() {
       ' ×' + game.rate / 25 + (game.devilsEnabled ? ' · 恶魔开启' : ' · 恶魔关闭');
     hp.style.width = game.player.hp / 2 + '%';
     secondHud.hidden = !game.partner;
+    document.body.classList.toggle('duel', !!game.target);
+    document.body.classList.toggle('swapped', renderer.swapped);
     document.body.classList.toggle('coop', !!game.partner);
     controls.textContent = game.partner
       ? 'P1 方向键 / 射击 , . 切换　P2 WASD 空格射击 Q E 切换　P 暂停 R 重开'

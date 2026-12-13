@@ -244,6 +244,7 @@ export const upgrades = [
 
 export class Renderer {
   private effects = new ScoreEffects();
+  swapped = false;
   partnerCharacter: Character = 'Bond';
   private camera(game: Game) {
     const first = game.player, second = game.partner?.actor;
@@ -424,9 +425,10 @@ export class Renderer {
     c.textAlign = 'center';
     c.font = 'bold 19px monospace';
     game.team.forEach(({ actor }, i) => {
-      const left = i * 320;
-      c.fillStyle = i ? '#ffbf46' : '#fff';
+      const left = (this.swapped ? 1 - i : i) * 320;
+      c.fillStyle = i ? '#59e6ff' : '#ffbf46';
       c.fillText('P' + (i + 1), left + 160, 62);
+      c.fillText(String(game.team[1 - i].deaths), left + 160, 442);
       c.save();
       c.beginPath();
       c.rect(left, 80, 320, 320);
@@ -441,8 +443,7 @@ export class Renderer {
     });
     c.fillStyle = '#101114';
     c.fillRect(319, 80, 2, 320);
-    c.fillStyle = '#fff';
-    c.fillText(game.duelScore, 320, 430);
+
     c.restore();
   }
   private drawView(game: Game, { x, y }: { x: number; y: number }) {

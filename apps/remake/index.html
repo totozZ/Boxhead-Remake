@@ -185,6 +185,12 @@
     #second { color: #59e6ff; }
     .coop #gun { color: #ffbe44; }
     .coop #next { display: none; }
+    .duel aside { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .duel aside > b:first-child { text-align: right; }
+    .duel #gun { text-align: left; padding-left: 10px; }
+    .duel #second { grid-column: span 2; text-align: center; }
+    .duel #kills { display: none; }
+    .duel.swapped #second { order: -1; }
     .coop aside { font-size: 15px; }
     .coop i { width: 70px; }
     #second span { background: #59e6ff; }
@@ -237,6 +243,7 @@
         <div id="rules" class="options" hidden>
           <label>模式<select id="mode"><option value="solo">单人</option><option value="coop">本地合作</option><option value="duel">本地对战</option></select></label>
           <label hidden>胜分<select id="target"><option>5</option><option selected>10</option><option>20</option><option>50</option></select></label>
+          <label hidden>左屏<select id="left"><option value="p1">P1</option><option value="p2">P2</option></select></label>
           <label id="partner" hidden>2P<select id="skin2"></select></label>
           <label>难度<select id="difficulty"></select></label>
           <label>速度<select id="speed">
