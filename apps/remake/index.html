@@ -181,7 +181,7 @@
     #characters label:focus-within { outline: 2px solid white; }
     .replay #characters, .replay nav, nav:empty { display: none; }
     #rules[hidden] { display: none; }
-    #partner[hidden], #second[hidden] { display: none; }
+    #rules label[hidden], #second[hidden] { display: none; }
     #second { color: #59e6ff; }
     .coop #gun { color: #ffbe44; }
     .coop #next { display: none; }
@@ -235,7 +235,8 @@
         <nav aria-label="选择地图并新开一局"></nav>
         <div id="characters" role="radiogroup" aria-label="选择角色"></div>
         <div id="rules" class="options" hidden>
-          <label>模式<select id="mode"><option value="solo">单人</option><option value="coop">本地合作</option></select></label>
+          <label>模式<select id="mode"><option value="solo">单人</option><option value="coop">本地合作</option><option value="duel">本地对战</option></select></label>
+          <label hidden>胜分<select id="target"><option>5</option><option selected>10</option><option>20</option><option>50</option></select></label>
           <label id="partner" hidden>2P<select id="skin2"></select></label>
           <label>难度<select id="difficulty"></select></label>
           <label>速度<select id="speed">

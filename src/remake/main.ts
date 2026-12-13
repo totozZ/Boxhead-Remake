@@ -12,6 +12,7 @@ const hp = document.querySelector('span')!;
 const secondHud = document.querySelector<HTMLElement>('#second')!;
 const controls = document.querySelector<HTMLElement>('#controls')!;
 const soloControls = controls.textContent;
+const target = document.querySelector<HTMLSelectElement>('#target')!;
 const mode = document.querySelector<HTMLSelectElement>('#mode')!;
 const skin2 = document.querySelector<HTMLSelectElement>('#skin2')!;
 const partnerChoice = document.querySelector<HTMLElement>('#partner')!;
@@ -62,7 +63,7 @@ async function boot() {
   for (const name of characters) skin2.add(new Option(name.toUpperCase(), name));
   skin2.value = 'Bond';
   if (!replay) {
-    for (const select of [difficulty, speed, mode, skin2]) {
+    for (const select of [difficulty, speed, mode, skin2, target]) {
       const value = params.get(select.id);
       if (value && Array.from(select.options).some((o) => o.value === value))
         select.value = value;
@@ -72,6 +73,7 @@ async function boot() {
   function settings(): GameOptions {
     return {
       coop: mode.value === 'coop',
+      duel: mode.value === 'duel' ? ([5, 10, 20, 50] as const)[target.selectedIndex] : undefined,
       difficulty: difficulty.selectedIndex,
       speed: speed.value === '2' ? 2 : speed.value === '0.5' ? 0.5 : 1,
       devils: devils.checked,
@@ -82,8 +84,10 @@ async function boot() {
       if (select.value === (select === speed ? '1' : '0')) url.searchParams.delete(select.id);
       else url.searchParams.set(select.id, select.value);
     }
-    if (mode.value === 'coop') {
-      url.searchParams.set('mode', 'coop');
+    if (mode.value === 'duel') url.searchParams.set('target', target.value);
+    else url.searchParams.delete('target');
+    if (mode.value !== 'solo') {
+      url.searchParams.set('mode', mode.value);
       url.searchParams.set('skin2', skin2.value);
     } else {
       url.searchParams.delete('mode');
@@ -115,7 +119,9 @@ async function boot() {
   const selected = new URLSearchParams(location.search).get('character');
   renderer.character = characters.find((name) => name === selected) ?? 'Swat';
   function updateLinks() {
-    partnerChoice.hidden = mode.value !== 'coop';
+    partnerChoice.hidden = mode.value === 'solo';
+    target.closest('label')!.hidden = mode.value !== 'duel';
+    difficulty.closest('label')!.hidden = devils.closest('label')!.hidden = mode.value === 'duel';
     renderer.partnerCharacter = characters[skin2.selectedIndex];
     for (const link of nav.querySelectorAll('a')) {
       const url = new URL(link.href);
@@ -125,7 +131,7 @@ async function boot() {
     }
   }
   updateLinks();
-  mode.onchange = skin2.onchange = difficulty.onchange = speed.onchange = devils.onchange = () => {
+  target.onchange = mode.onchange = skin2.onchange = difficulty.onchange = speed.onchange = devils.onchange = () => {
     mixer.play(564);
     const url = new URL(location.href);
     setRules(url);
@@ -176,14 +182,14 @@ async function boot() {
   function show(label: string, action: string) {
     running = false;
     mixer.stop();
-    if (label === 'GAME OVER') mixer.play(563);
+    if (label && label === game.result) mixer.play(563);
     clear();
     panel.classList.toggle('replay', !label && game.ticks > 0);
     rules.hidden = !!game.ticks && !game.result;
     panel.hidden = false;
     title.textContent = label;
     summary.textContent = label && game.ticks
-      ? '得分 ' + game.score + '　最高 ×' + game.best + '　击杀 ' + game.kills +
+      ? game.target ? 'P1  ' + game.duelScore + '  P2' : '得分 ' + game.score + '　最高 ×' + game.best + '　击杀 ' + game.kills +
         '\n第 ' + game.wave + ' 波　生存 ' + (game.ticks / game.rate).toFixed(1) + ' 秒'
       : '';
     button.hidden = false;
@@ -286,6 +292,14 @@ async function boot() {
           '∞' +
           (game.best >= 5 ? '   [2] UZI' : '') +
           (game.best >= 10 ? '   [3] SG' : '');
+    if (game.target) {
+      document.querySelector('header b')!.textContent = number + ' / ' + name.toUpperCase() + ' · 本地对战';
+      score.textContent = '先得 ' + game.target + ' 分';
+      multiple.textContent = next.textContent = kills.textContent = '';
+      timer.style.transform = 'scaleX(0)';
+      status.textContent = game.pickupMessage || (game.ticks / game.rate).toFixed(1) + ' s';
+      return;
+    }
     score.textContent = String(game.score).padStart(12, '0');
     multiple.textContent = '×' + game.multiplier;
     timer.style.transform = 'scaleX(' + game.comboRatio + ')';

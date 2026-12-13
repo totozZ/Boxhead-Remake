@@ -32,6 +32,7 @@ export const difficulties = [
 ] as const;
 export type GameOptions = {
   coop?: boolean;
+  duel?: 5 | 10 | 20 | 50;
   difficulty?: number;
   speed?: 0.5 | 1 | 2;
   devils?: boolean;
@@ -140,6 +141,7 @@ export class PlayerState {
   ammo = 100;
   shells = 20;
   shield = 0;
+  deaths = 0;
   respawn = 0;
   constructor(readonly actor: Actor) {}
   cooldown = 0;
@@ -168,6 +170,7 @@ export class Game {
   private rewardSeed: number;
   private wallSoundSeed: number;
   private voiceSeed: number;
+  readonly target: number;
   readonly team: PlayerState[] = [];
   get player() { return this.team[0].actor; }
   get partner() { return this.team[1]; }
@@ -263,11 +266,12 @@ export class Game {
     private spreadSeed = seed ^ 0x9e3779b9,
     options: GameOptions = {},
   ) {
+    this.target = options.duel ?? 0;
     this.rate = fps * (options.speed ?? 1);
-    this.devilsEnabled = options.devils !== false && !!room.devilSpawn?.length;
+    this.devilsEnabled = !this.target && options.devils !== false && !!room.devilSpawn?.length;
     this.difficulty = difficulties[options.difficulty ?? 0] ?? difficulties[0];
 
-    this.beginWave(this.difficulty.wave);
+    if (!this.target) this.beginWave(this.difficulty.wave);
     this.effectSeed = seed ^ 0x6a09e667;
     this.rewardSeed = seed;
     this.wallSoundSeed = seed;
@@ -288,12 +292,12 @@ export class Game {
       this.walls.set(this.key(x, y), { x, y, hp: 1000, fade: 5 });
     for (const point of room.barrels ?? [])
       this.barrels.set(this.key(...point), point);
-    if (options.coop) {
+    if (options.coop || this.target) {
       const spawn = this.partnerSpawn(this.player);
       if (!spawn) throw Error('Missing valid second spawn');
       this.team.push(new PlayerState(new Actor(...spawn, 'player')));
     }
-    this.setMultiplier(this.difficulty.multiplier);
+    this.setMultiplier(this.target ? 200 : this.difficulty.multiplier);
     // Actor reservations are
     // checked separately in pursue(), so they never invalidate these edges.
     const [width, height] = room.size;
@@ -321,19 +325,28 @@ export class Game {
     }
   }
   private partnerSpawn(other: Actor) {
-    let best = Infinity, point: Pair | undefined;
+    let best = this.target ? -Infinity : Infinity, point: Pair | undefined;
     for (const pos of [...(this.room.partners ?? []), ...(this.room.starts ?? [this.room.start])]) {
       const [x, y] = pos;
       const dx = Math.abs(x - other.x), dy = Math.abs(y - other.y);
       const d = dx * dx + dy * dy;
-      if (d < 4 || d >= best || dx > 19 || dy > 13 || !this.mapFree(x, y, 0.45)) continue;
+      // Prefer in-view starts, with a remote fallback for separated duel players.
+      const remote = dx > 19 || dy > 13;
+      const rank = remote ? -1 / d : d;
+      if (this.target ? d < 1 || rank <= best : remote || d < 4 || d >= best) continue;
+      if (!this.mapFree(x, y, 0.45)) continue;
       if (this.enemies.some((z) => z.hp > 0 && Math.hypot(z.x - x, z.y - y) < 1)) continue;
       point = pos;
-      best = d;
+      best = rank;
     }
     return point;
   }
+  get duelScore() {
+    return this.partner.deaths + ' : ' + this.team[0].deaths;
+  }
   get result() {
+    if (this.target) return this.partner.deaths >= this.target ? 'P1 WINS' :
+      this.team[0].deaths >= this.target ? 'P2 WINS' : '';
     return this.team.every(({ actor }) => actor.hp <= 0) ? 'GAME OVER' : '';
   }
   private beginWave(wave: number) {
@@ -468,7 +481,14 @@ export class Game {
       actor.frame = 0;
       actor.animate(actor.hp <= 0 ? 'Dying' : action, 0);
       if (actor.hp <= 0) this.recordKill(actor);
-    } else if (actor.hp <= 0) actor.impact = undefined;
+    } else if (actor.hp <= 0) {
+      actor.impact = undefined;
+      if (this.target) {
+        this.team.find((s) => s.actor === actor)!.deaths++;
+        this.pickups.push({ x: actor.x, y: actor.y, available: this.ticks,
+          expires: this.ticks + 10 * this.rate });
+      }
+    }
   }
   private advanceImpact(actor: Actor) {
     const hit = actor.impact;
@@ -650,7 +670,7 @@ export class Game {
       if (!state) continue;
       this.collect(state);
       if (item.expires !== undefined) this.pickups.splice(i, 1);
-      else item.available = this.ticks + 30 * this.rate + 2;
+      else item.available = this.ticks + (this.target ? 10 : 30) * this.rate + 2;
     }
   }
   private damageWall(id: number, damage: number) {
@@ -821,8 +841,8 @@ export class Game {
       : this.wallDistance(startX, startY, dx, dy, range, remember);
     let distance = Math.min(range, wall);
     let hit: Actor | undefined;
-    for (const z of this.enemies) {
-      if (z.hp <= 0) continue;
+    for (const z of this.target ? this.team.map((s) => s.actor) : this.enemies) {
+      if (z === p || z.hp <= 0) continue;
       const rx = z.x - startX,
         ry = z.y - startY;
       const along = rx * dx + ry * dy,
@@ -1092,7 +1112,7 @@ export class Game {
           : 0.16;
         const other = this.team.find((s) => s !== state && s.actor.hp > 0)?.actor;
         let dx = x * step, dy = y * step;
-        if (other) {
+        if (other && !this.target) {
           const gapX = Math.abs(p.x - other.x), gapY = Math.abs(p.y - other.y);
           if (Math.abs(p.x + dx - other.x) > Math.max(19, gapX)) dx = 0;
           if (Math.abs(p.y + dy - other.y) > Math.max(13, gapY)) dy = 0;
@@ -1138,7 +1158,7 @@ export class Game {
     p.hp = 200;
     p.wait = 0;
     p.animate('Stand', 0);
-    state.shield = 125;
+    state.shield = this.target ? 25 : 125;
     state.weapon = 1;
     state.ammo = this.ammoLimit;
     state.shells = this.shellLimit;
@@ -1152,12 +1172,12 @@ export class Game {
     if (this.blasts.length)
       this.blasts = this.blasts.filter((blast) => (blast.frame += 2.5) < 18);
     if (this.result) {
-      for (const state of this.team) this.fallen(state);
+      for (const state of this.team) if (state.actor.hp <= 0) this.fallen(state);
       for (const z of this.enemies) if (z.hp <= 0) this.pursue(z);
       return;
     }
     this.ticks++;
-    if (this.multiplier > 1 && this.decay-- < 0)
+    if (!this.target && this.multiplier > 1 && this.decay-- < 0)
       this.setMultiplier(this.multiplier - 1);
     for (const state of this.team) {
       if (state.actor.hp <= 0) this.fallen(state);
@@ -1165,6 +1185,7 @@ export class Game {
     }
     if (this.multikill && this.multikillTimer-- < 0) this.multikill = 0;
     this.updatePickups();
+    if (this.target) return;
     this.updateWave();
     this.advanceFireballs();
     this.routes();

@@ -412,10 +412,44 @@ export class Renderer {
     return c.canvas;
   }
   draw(game: Game) {
+    const c = this.c;
+    if (!game.target) {
+      this.drawView(game, this.camera(game));
+      this.effects.draw(c);
+      return;
+    }
+    c.save();
+    c.fillStyle = '#101114';
+    c.fillRect(0, 0, 640, 480);
+    c.textAlign = 'center';
+    c.font = 'bold 19px monospace';
+    game.team.forEach(({ actor }, i) => {
+      const left = i * 320;
+      c.fillStyle = i ? '#ffbf46' : '#fff';
+      c.fillText('P' + (i + 1), left + 160, 62);
+      c.save();
+      c.beginPath();
+      c.rect(left, 80, 320, 320);
+      c.clip();
+      c.translate(left, 80);
+      c.scale(2 / 3, 2 / 3);
+      this.drawView(game, {
+        x: Math.max(32, Math.min(this.floor.canvas.width - 512, Math.round(actor.x * 32) - 240)),
+        y: Math.max(0, Math.min(this.floor.canvas.height - 512, Math.round(actor.y * 32) - 240)),
+      });
+      c.restore();
+    });
+    c.fillStyle = '#101114';
+    c.fillRect(319, 80, 2, 320);
+    c.fillStyle = '#fff';
+    c.fillText(game.duelScore, 320, 430);
+    c.restore();
+  }
+  private drawView(game: Game, { x, y }: { x: number; y: number }) {
     const { enemies } = game,
       { images, room } = this.assets;
     const c = this.c;
-    const { x, y } = this.camera(game);
+
     c.save();
     c.translate(-x, -y);
     c.drawImage(this.floor.canvas, 0, 0);
@@ -561,6 +595,6 @@ export class Renderer {
       }
     }
     c.restore();
-    this.effects.draw(c);
+
   }
 }
