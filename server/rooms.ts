@@ -41,7 +41,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
   }
   function lobby(r: Room) {
     // Include the final frame even when the normal stream skipped a busy socket.
-    const checkpoint = r.game && r.frame ? snapshot(r.game) : undefined;
+    const checkpoint = r.game?.ticks ? snapshot(r.game) : undefined;
     for (const s of r.seats) {
       s.input = idle();
       send(s.socket, { type: 'lobby', checkpoint, epoch: r.epoch, frame: r.frame, seats: r.seats.map(p => !p.socket ? 'offline' : p.ready ? 'ready' : 'waiting'),
@@ -70,14 +70,15 @@ export function attachRooms(server: Server, loadMap = localMap) {
         if (!r) return ws.close(4000, 'missing');
         let s = r.seats.find(p => p.key === m.key);
         if (!s) {
-          if (r.seats.length >= 2 || m.key) return ws.close(4000, 'full');
+          if (m.key) return ws.close(4000, 'expired');
+          if (r.seats.length >= 2) return ws.close(4000, 'full');
           s = { key: randomBytes(20).toString('hex'), input: idle(), lastInput: 0, sequence: 0, stale: 0, last: Date.now(), ready: false };
           r.seats.push(s);
         }
         if (s.socket) {
           // A replacement may arrive before the old TCP connection reports closure.
           for (const p of r.seats) p.ready = false;
-          s.socket.terminate();
+          s.socket.close(4002, 'replaced');
         }
         room = r;
         seat = s;

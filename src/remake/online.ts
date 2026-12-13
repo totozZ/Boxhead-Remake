@@ -8,6 +8,14 @@ export function connectRoom(code: string, hooks: RoomHooks) {
   const info = document.querySelector<HTMLElement>('#netinfo')!;
   const invite = document.querySelector<HTMLInputElement>('#invite')!;
   const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/play';
+  // Scope recovery to this history entry. Copying the URL only shares the room.
+  const saved = history.state;
+  const resumeKey = code.length === 9 && saved?.code === code &&
+    typeof saved.key === 'string' && /^[a-f0-9]{40}$/.test(saved.key) ? saved.key : '';
+  function forgetSeat() {
+    invite.hidden = true;
+    history.replaceState(null, '');
+  }
   const room = session(code, () => {
     const socket = new WebSocket(url);
     socket.binaryType = 'arraybuffer';
@@ -15,9 +23,9 @@ export function connectRoom(code: string, hooks: RoomHooks) {
   }, {
     ...hooks,
     stats(text) { info.textContent = text; },
-    end() { invite.hidden = true; },
-    seat(code) {
-      history.replaceState(null, '', roomURL(code));
+    end: forgetSeat,
+    seat(code, _index, key) {
+      history.replaceState({code, key}, '', roomURL(code));
       invite.hidden = false;
       invite.onclick = async () => {
         try {
@@ -26,7 +34,10 @@ export function connectRoom(code: string, hooks: RoomHooks) {
         } catch { window.prompt('复制邀请链接', location.href); }
       };
     },
+  }, resumeKey);
+  document.querySelector('#back')!.addEventListener('click', () => {
+    room.leave();
+    forgetSeat();
   });
-  document.querySelector('#back')!.addEventListener('click', room.leave);
   return room;
 }

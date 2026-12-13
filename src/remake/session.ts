@@ -19,11 +19,11 @@ export interface RoomSocket {
 }
 
 export function session(code: string, createSocket: () => RoomSocket, hooks: RoomHooks & {
-  seat(code: string, index: number): void;
+  seat(code: string, index: number, key: string): void;
   stats(text: string): void;
   end(): void;
-}) {
-  let socket: RoomSocket, index = 0, key = '', stopped = false, attempts = 0;
+}, resumeKey = '') {
+  let socket: RoomSocket, index = 0, key = resumeKey, stopped = false, attempts = 0;
   let received = 0, sent = 0, ping = 0, frames = 0, entities = 0, last = 0;
   let epoch = 0, frame = 0, seq = 0, gaps = 0, stale = 0, reconnects = 0, delay = 0;
   let previous: Input | undefined, lastSent = 0, pending: Input | undefined;
@@ -83,11 +83,14 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         index = m.index;
         key = m.key;
         code = m.code;
-        hooks.seat(code, index);
+        hooks.seat(code, index, key);
       } else if (m.type === 'lobby') {
         active = false;
-        if (m.checkpoint && m.epoch === epoch && m.frame > frame) {
-          gaps += m.frame - frame - 1;
+        // A freshly loaded page has no start event for the paused round.
+        const restoring = epoch === 0 && m.epoch > 0;
+        if (m.checkpoint && (restoring || (m.epoch === epoch && m.frame > frame))) {
+          if (!restoring) gaps += m.frame - frame - 1;
+          epoch = m.epoch;
           frame = m.frame;
           last = m.checkpoint.ticks;
           hooks.state({ ...m.checkpoint, sounds: [] });
@@ -128,7 +131,8 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         hooks.end();
         clearInterval(timer);
         const reasons: Record<string,string> = { full: '房间已满', missing: '未找到房间', expired: '重连超时',
-          'host-left': '房主已退出', 'guest-left': '队友已退出', map: '地图加载失败' };
+          'host-left': '房主已退出', 'guest-left': '队友已退出', map: '地图加载失败',
+          replaced: '已在其他页面恢复对局' };
         hooks.lobby('联机结束', reasons[e.reason] ?? '连接失败，请返回主菜单重试', '');
         return;
       }

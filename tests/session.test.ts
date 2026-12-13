@@ -4,25 +4,41 @@ import { session, type RoomSocket } from '../src/remake/session';
 
 afterEach(() => vi.useRealTimers());
 
-function setup() {
+function setup(resumeKey = '') {
   vi.useFakeTimers();
   const sockets: RoomSocket[] = [];
   const sent: string[] = [];
   const state = vi.fn();
-  const client = session('010', () => {
+  const client = session(resumeKey ? '010123456' : '010', () => {
     const socket: RoomSocket = {
       readyState: 1, bufferedAmount: 0, send: data => sent.push(data),
       close: vi.fn(), onopen: null, onmessage: null, onclose: null,
     };
     sockets.push(socket);
     return socket;
-  }, { state, lobby: vi.fn(), start: vi.fn(), end: vi.fn(), seat: vi.fn(), stats: vi.fn() });
+  }, { state, lobby: vi.fn(), start: vi.fn(), end: vi.fn(), seat: vi.fn(), stats: vi.fn() }, resumeKey);
   const socket = sockets[0];
   const message = (value: object) => socket.onmessage!({data: JSON.stringify(value)});
+  if (resumeKey) socket.onopen!();
   message({type:'seat',key:'resume',code:'010123456',index:0});
-  message({type:'start',epoch:1,ticks:0});
+  if (!resumeKey) message({type:'start',epoch:1,ticks:0});
   return { socket, sockets, client, message, sent, state };
 }
+
+it('hydrates a paused round once even before the first tick of a resumed epoch', () => {
+  const {message,client,socket,sockets,state,sent} = setup('resume');
+  expect(JSON.parse(sent[0])).toMatchObject({type:'join',code:'010123456',key:'resume'});
+  const lobby = {type:'lobby',epoch:5,frame:0,seats:['waiting','waiting'],
+    checkpoint:{ticks:450,enemies:[],sounds:[540]}};
+  message(lobby);
+  message(lobby);
+  message({...lobby,epoch:4,frame:1});
+  expect(state).toHaveBeenCalledExactlyOnceWith({...lobby.checkpoint,sounds:[]});
+  socket.onclose!({code:4002,reason:'replaced'});
+  vi.advanceTimersByTime(2500);
+  expect(sockets).toHaveLength(1);
+  client.leave();
+});
 
 it('decodes UTF-8 snapshots and closes on a mismatched frame prefix', () => {
   const {client,socket,state} = setup();

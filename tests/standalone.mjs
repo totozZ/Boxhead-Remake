@@ -38,12 +38,12 @@ try {
   assert.equal((await request(script)).status,200);
   assert.equal((await request('remake-assets/room.json')).status,200);
   assert.equal((await request('game.cjs')).status,404);
-  const connect = async (code,native=false) => {
+  const connect = async (code,native=false,key) => {
     const ws = new WebSocket(base.replace('https:', 'wss:')+'play',
       native ? ['boxhead-v1'] : [], {ca,origin:native ? undefined : new URL(base).origin});
     sockets.push(ws);
     await once(ws,'open',{signal});
-    ws.send(JSON.stringify({type:'join',code}));
+    ws.send(JSON.stringify({type:'join',code,key}));
     const [raw] = await once(ws,'message',{signal});
     return JSON.parse(raw);
   };
@@ -62,8 +62,14 @@ try {
   const [a,b]=await Promise.all(states);
   assert.equal(a.ticks,1);
   assert.deepEqual(a,b);
-  const closed = Promise.all(sockets.map(ws=>once(ws,'close',{signal})));
-  sockets[0].send(JSON.stringify({type:'leave'}));
+  const replaced = once(sockets[0],'close',{signal});
+  const resumed = await connect(first.code,false,first.key);
+  assert.equal(resumed.index,0);
+  const [status,reason] = await replaced;
+  assert.equal(status,4002);
+  assert.equal(reason.toString(),'replaced');
+  const closed = Promise.all(sockets.slice(1).map(ws=>once(ws,'close',{signal})));
+  sockets[2].send(JSON.stringify({type:'leave'}));
   await closed;
   assert.deepEqual(JSON.parse((await request('health')).text),{rooms:0,clients:0});
   console.log('Standalone HTTPS, verified WSS peers, matching snapshots and room cleanup passed');
