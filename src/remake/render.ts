@@ -77,6 +77,7 @@ export async function load(number = 12) {
     characters.some((name) =>
       ['Back', 'Front', 'Side', 'Top'].some((side) => !images[name + '_Body_' + side]),
     ) ||
+    !images[631] || !images[614] || !images['blast-17'] || !audio[548] ||
     !images[716] ||
     !images['fireball-15'] ||
     !xsi.splats ||
@@ -184,6 +185,8 @@ export class Renderer {
   }
   stamp(game: Game) {
     const f = this.floor;
+    for (const { x, y, frame } of game.blasts)
+      if (frame === 0) f.drawImage(this.assets.images[614], x * 32 - 61, y * 32 - 61);
     for (const mark of game.splats) {
       const [id, x, y] = this.assets.xsi.splats[mark.variant];
       f.save();
@@ -341,6 +344,16 @@ export class Renderer {
         c.globalAlpha = 1;
       },
     }));
+    for (const [x, y] of game.barrels.values())
+      layers.push({
+        depth: y * 32,
+        draw: () => c.drawImage(images[631], x * 32 - 18, y * 32 - 33),
+      });
+    for (const { x, y, frame } of game.blasts)
+      layers.push({
+        depth: y * 32 + 32,
+        draw: () => c.drawImage(images['blast-' + Math.floor(frame)], x * 32 - 108, y * 32 - 105),
+      });
     for (const ball of game.fireballs) {
       layers.push({
         depth: ball.y * 32 + 20,

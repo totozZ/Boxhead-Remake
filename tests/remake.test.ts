@@ -603,3 +603,43 @@ describe('player XSI timing', () => {
     expect(g.player.frame).toBe(0);
   });
 });
+
+describe('room barrels', () => {
+  it('blocks a corridor until the chain clears and refreshes stationary routes', () => {
+    const g = new Game({
+      ...room, solids: [[12, 0, 13, 10], [12, 11, 13, 30]],
+      barrels: [[12.5, 10.5], [13.5, 10.5], [14.5, 10.5], [17.5, 10.5]],
+    });
+    g.step(idle);
+    expect(g['distance'][10 * 30 + 15]).toBe(Infinity);
+    g.step({ ...idle, fire: true, spread: false });
+    expect(g['distance'][10 * 30 + 15]).toBe(5);
+    expect(g.barrels.size).toBe(1);
+    expect(g.blasts).toHaveLength(3);
+    expect(g.player.hp).toBe(150);
+    expect(g.sounds.filter((id) => id === 548)).toHaveLength(3);
+    advance(g, 8);
+    expect(g.blasts).toHaveLength(0);
+    expect(new Game(g.room).barrels.size).toBe(4);
+  });
+
+  it('stops movement and respects solid cover', () => {
+    const g = new Game({ ...room, barrels: [[11.5, 10.5]] });
+    g.step({ ...idle, x: 1 });
+    expect(g.player.x).toBe(10.5);
+    const covered = new Game({
+      ...room, solids: [[11, 10, 12, 11]], barrels: [[12.5, 10.5]],
+    });
+    covered.step({ ...idle, fire: true });
+    expect(covered.barrels.size).toBe(1);
+  });
+
+  it('applies distance tiers once per actor, including a lethal hit', () => {
+    const g = new Game({ ...room, barrels: [[14.5, 10.5]] });
+    const actors = [1, 1.5, 2, 2.1].map((d) => new Actor(14.5, 10.5 + d));
+    g.enemies.push(...actors);
+    g.step({ ...idle, fire: true, spread: false });
+    expect(actors.map((a) => a.hp)).toEqual([0, 25, 50, 100]);
+    expect(g.kills).toBe(1);
+  });
+});

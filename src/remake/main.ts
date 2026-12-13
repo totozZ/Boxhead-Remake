@@ -14,6 +14,10 @@ const canvas = document.querySelector('canvas')!;
 
 async function boot() {
   const levels = new Map([
+    [1, 'Boxy'],
+    [9, 'Big Boxy'],
+    [10, 'Recty'],
+    [11, 'Patchy'],
     [12, 'Forest Box'],
     [13, 'Tight 2'],
     [15, 'Thin Line'],

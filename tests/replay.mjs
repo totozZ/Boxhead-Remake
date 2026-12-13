@@ -130,7 +130,11 @@ console.log(
 );
 
 // Check reachability independently of the game's flattened collision keys.
-for (const [id, count, death] of [
+for (const [id, count, death, barrels = 0] of [
+  [1, 12, 626, 12],
+  [9, 20, 921, 24],
+  [10, 30, 678, 6],
+  [11, 11, 919, 6],
   [12, 48, 859],
   [13, 199, 1309],
   [15, 44, 678],
@@ -153,6 +157,8 @@ for (const [id, count, death] of [
   assert.equal(map.blocks.length, count);
   assert.equal(map.solids.length, count);
   const [width, height] = map.size;
+  const occupied = new Set(map.barrels.map((pt) => pt.map(Math.floor).join(',')));
+  assert.equal(occupied.size, barrels);
   const queue = [map.start.map(Math.floor)];
   const seen = new Set();
   for (const [x, y] of queue) {
@@ -160,6 +166,7 @@ for (const [id, count, death] of [
       continue;
     if (map.solids.some(([l, t, r, b]) => x >= l && x < r && y >= t && y < b))
       continue;
+    if (occupied.has(x + ',' + y)) continue;
     seen.add(x + ',' + y);
     queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
   }

@@ -7,6 +7,7 @@ export type Room = {
   size: Pair;
   start: Pair;
   spawn: Pair[];
+  barrels?: Pair[];
   solids: [number, number, number, number][];
 };
 export type Input = {
@@ -183,6 +184,8 @@ export class Game {
     endY: number;
     until: number;
   };
+  readonly barrels = new Map<number, Pair>();
+  blasts: { x: number; y: number; frame: number }[] = [];
   private blocked = new Set<number>();
   private readonly distance: Float64Array;
   private readonly neighbors: Int32Array;
@@ -208,13 +211,21 @@ export class Game {
         for (let x = Math.max(0, l); x < Math.min(r, room.size[0]); x++)
           this.blocked.add(this.key(x, y));
 
-    // Only static walls affect the distance field. Actor reservations are
+    for (const point of room.barrels ?? [])
+      this.barrels.set(this.key(...point), point);
+    // Actor reservations are
     // checked separately in pursue(), so they never invalidate these edges.
     const [width, height] = room.size;
     const cells = width * height;
     this.distance = new Float64Array(cells);
     this.queue = new Int32Array(cells);
     this.neighbors = new Int32Array(cells * directions.length).fill(-1);
+    this.rebuildEdges();
+  }
+  private rebuildEdges() {
+    this.goal = -1;
+    this.neighbors.fill(-1);
+    const [width, height] = this.room.size;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         if (this.wall(x, y)) continue;
@@ -270,7 +281,7 @@ export class Game {
       y < 0 ||
       x >= this.room.size[0] ||
       y >= this.room.size[1] ||
-      this.blocked.has(this.key(x, y))
+      this.blocked.has(this.key(x, y)) || this.barrels.has(this.key(x, y))
     );
   }
   private mapFree(x: number, y: number, r: number) {
@@ -379,7 +390,7 @@ export class Game {
     }
     return true;
   }
-  // Shared distance field, rebuilt only when the player's cell changes.
+  // Shared distance field, rebuilt when the player changes cells or terrain opens.
   private routes() {
     const x = Math.floor(this.player.x),
       y = Math.floor(this.player.y);
@@ -493,6 +504,25 @@ export class Game {
       else item.available = this.ticks + 30 * fps + 2;
     }
   }
+  private detonate(first: number) {
+    // Remove before propagating so overlapping chains visit each object once.
+    const pending = [first];
+    for (const id of pending) {
+      const point = this.barrels.get(id);
+      if (!point) continue;
+      this.barrels.delete(id);
+      const [x, y] = point;
+      this.blasts.push({ x, y, frame: 0 });
+      this.sounds.push(548);
+      for (const actor of [this.player, ...this.enemies]) {
+        const d = Math.hypot(actor.x - x, actor.y - y);
+        if (d <= 2) this.hurt(actor, x, y, d <= 1 ? 100 : d <= 1.5 ? 75 : 50);
+      }
+      for (const [next, [a, b]] of this.barrels)
+        if (Math.hypot(a - x, b - y) <= 2) pending.push(next);
+    }
+    this.rebuildEdges();
+  }
   // Traverse grid boundaries, checking both incident cells at a corner.
   private wallDistance(
     x: number,
@@ -500,10 +530,17 @@ export class Game {
     dx: number,
     dy: number,
     limit: number,
+    onBlock?: (id: number) => void,
   ) {
+    const blocked = (a: number, b: number) => {
+      if (!this.wall(a, b)) return false;
+      if (a >= 0 && b >= 0 && a < this.room.size[0] && b < this.room.size[1])
+        onBlock?.(this.key(a, b));
+      return true;
+    };
     let col = Math.floor(x),
       row = Math.floor(y);
-    if (this.wall(col, row)) return 0;
+    if (blocked(col, row)) return 0;
     const sx = Math.sign(dx),
       sy = Math.sign(dy);
     const stepX = dx ? 1 / Math.abs(dx) : Infinity,
@@ -515,8 +552,8 @@ export class Game {
       const crossX = tx <= t + 1e-10,
         crossY = ty <= t + 1e-10;
       if (
-        (crossX && this.wall(col + sx, row)) ||
-        (crossY && this.wall(col, row + sy))
+        (crossX && blocked(col + sx, row)) ||
+        (crossY && blocked(col, row + sy))
       )
         return t;
       if (crossX) {
@@ -527,7 +564,7 @@ export class Game {
         row += sy;
         ty += stepY;
       }
-      if (this.wall(col, row)) return t;
+      if (blocked(col, row)) return t;
     }
     return Infinity;
   }
@@ -552,10 +589,12 @@ export class Game {
     const startX = p.x + ox,
       startY = p.y + oy;
     // A muzzle beyond a thin corner must not bypass the blocking cell.
-    const obstruction = this.wallDistance(p.x, p.y, ox, oy, 1);
+    let object = -1;
+    const remember = (id: number) => { object = id; };
+    const obstruction = this.wallDistance(p.x, p.y, ox, oy, 1, remember);
     const wall = Number.isFinite(obstruction)
       ? 0
-      : this.wallDistance(startX, startY, dx, dy, 8);
+      : this.wallDistance(startX, startY, dx, dy, 8, remember);
     let distance = Math.min(8, wall);
     let hit: Actor | undefined;
     for (const z of this.enemies) {
@@ -584,7 +623,8 @@ export class Game {
     this.cooldown = uzi ? 4 : 8;
     if (uzi) this.ammo--;
     this.sounds.push(uzi ? 562 : 558);
-    if (!hit && Number.isFinite(wall)) this.sounds.push(553);
+    if (!hit && this.barrels.has(object)) this.detonate(object);
+    else if (!hit && Number.isFinite(wall)) this.sounds.push(553);
     else if (hit) {
       this.hurt(hit, startX, startY, uzi ? 35 : this.best >= 8 ? 52 : 26);
     }
@@ -676,6 +716,12 @@ export class Game {
       for (let i = 0; i < steps; i++) {
         const x = ball.x + ball.dx / steps,
           y = ball.y + ball.dy / steps;
+        for (const [id, [bx, by]] of this.barrels) {
+          if (Math.abs(x - bx) <= 0.75 && Math.abs(y - by) <= 0.75) {
+            this.detonate(id);
+            return false;
+          }
+        }
         // Entry lanes are walkable for enemies even outside the player boundary.
         if (
           this.wall(x - 0.25, y - 0.25) ||
@@ -796,6 +842,8 @@ export class Game {
   step(input: Input) {
     this.sounds.length = 0;
     this.splats.length = 0;
+    if (this.blasts.length)
+      this.blasts = this.blasts.filter((blast) => (blast.frame += 2.5) < 18);
     if (this.result) {
       if (this.player.hp <= 0 && this.player.action !== 'Dead') {
         this.splat(this.player);
@@ -846,8 +894,8 @@ export class Game {
     if (this.multikill && this.multikillTimer-- < 0) this.multikill = 0;
     this.updatePickups();
     this.updateWave();
-    this.routes();
     this.advanceFireballs();
+    this.routes();
     for (const z of this.enemies) this.pursue(z);
   }
 }

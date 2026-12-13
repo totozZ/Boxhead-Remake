@@ -6,7 +6,8 @@
 |---|---|---|
 |CMain、World/CWorld|main.ts、core.ts Game.step|固定默认速度，补帧策略不同，无多页面流程|
 |State_PlayerControl、CDrawPrimitive_XSI_Animation|Game.step、tests/reference.mjs|切换动作从 0 开始，连续动作每次加 0.32 后取余。第 12 图八方向移动及更新后定位点通过 Ruffle 对照，实际开火顺序待测|
-|World/Init、Map/CMap_Cell|tools/extraction/extract.py、Game.wall|已接 12、13、15、17、18 图与两类敌人。未接第二玩家，13 图南边界待对照|
+|CThing_Object_Barrel、CThing_Effect_Explosion、CThing_Affect_Explosion|Game.detonate、Renderer.stamp|默认伤害分档与范围来自脚本，整格阻挡和同帧连锁为近似|
+|World/Init、Map/CMap_Cell|tools/extraction/extract.py、Game.wall|已接 1、9–13、15、17、18 图与两类敌人。未接第二玩家，13 图南边界待对照|
 |Thing/Creature/CThing_Creature_Player|Game.step、move、mapFree|每轴 0.16、200 HP、回血已接入。整体移动优先，X、Y 回退与三轮推开，枚举顺序待对照|
 |Thing/Weapon、Shot、Affect|Game.fire|手枪与 UZI，闪光使用发射帧的 XSI 定位和双层贴图，按动画定位出射，格线遍历与圆形相交。原脚本 CThing_Shot_Bullet 在 Collide_Line 后才应用随机位移。本版可选在判定前按发随机偏角，击退采用平面近似|
 |CThing_Creature_Zombie、CMap_Navigation|Game.pursue、routes|距离场、目标格预留、攻击与休眠。未逐句复现转向、入场、受击状态|
