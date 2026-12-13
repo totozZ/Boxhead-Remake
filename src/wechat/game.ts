@@ -1,6 +1,7 @@
 import { gunzipSync, strFromU8 } from 'fflate';
 import { session } from '../remake/session';
 import { FrameMeter } from '../remake/frame-meter';
+import { inviteCode, validRoom as valid } from '../remake/invite';
 import { captions, isCharacter, nextCharacter, type Character } from '../remake/characters';
 import { applySnapshot } from '../remake/snapshot';
 import { findHost } from './discovery';
@@ -55,7 +56,7 @@ function search() {
   });
 }
 let code = '', heading = '', detail = '', action = '', invitation = '';
-const valid = (value: string) => /^(0[1-9]|1[0-8])[0-3][0-9]{6}$/.test(value);
+let invalidInvite = false;
 type ReturnSeat = { code: string; key: string; host: string; endpoint: string; saved: number };
 let returning: ReturnSeat | undefined, confirmReturn = false;
 function address(host: string) {
@@ -239,6 +240,7 @@ function draw() {
       }
       zone('host','建房',cx-84,cy+38,21);
       zone('join',invitation ? '受邀' : '加入',cx,cy-88,23,'#205268');
+      if (invalidInvite && !invitation) text('房号无效',cx,cy+103,14,'#ff745f');
       if (returning) zone('return','回房',cx+90,cy-88,24,'#167247');
       if (invitation) text(invitation,returning ? cx : cx+78,returning ? cy+103 : cy-88,14);
     }
@@ -421,8 +423,8 @@ function begin(f: Finger) {
     } else if (id === 'host') connect(String(room).padStart(2,'0')+selectedDifficulty);
     else if (id === 'join') {
       if (invitation) connect(invitation);
-      else wx.showKeyboard({ defaultValue: '', maxLength: 9, multiple: false,
-        confirmHold: false, confirmType: 'done', keyboardType: 'number' });
+      else wx.showKeyboard({ defaultValue: '', maxLength: 512, multiple: false,
+        confirmHold: false, confirmType: 'done', keyboardType: 'text' });
     } else if (id === 'ready') net?.ready();
     else if (id === 'leave') {
       net?.leave();
@@ -498,7 +500,12 @@ async function boot() {
       candidate = privateIPv4(value.trim()) ? value.trim() : '';
       lanHint = candidate ? '确认 ' + candidate : '请输入有效的局域网 IPv4 地址';
       draw();
-    } else if (!lanMenu && valid(value)) connect(value);
+    } else if (!lanMenu) {
+      const target = inviteCode(value);
+      invalidInvite = !target;
+      if (target) connect(target);
+      else draw();
+    }
   });
   function receive(options?: Launch) {
     const value = options?.query?.room ?? '';

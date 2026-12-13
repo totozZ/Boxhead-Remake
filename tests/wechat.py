@@ -130,7 +130,10 @@ with sync_playwright() as pw:
             code = web.locator('strong').inner_text().split()[-1]
             page.evaluate("tap('加入')")
             assert page.evaluate("window.keyboard")
-            page.evaluate("v=>cb.Confirm({value:v})",code)
+            page.evaluate("cb.Confirm({value:'123'})")
+            assert page.evaluate("'房号无效' in labels && !window.peer")
+            page.evaluate("tap('加入')")
+            page.evaluate("v=>cb.Confirm({value:v})",web.url if orientation=='portrait' else code)
             page.wait_for_function("'准备' in labels")
             assert page.evaluate("'BIG ONE · 进阶 · 第 10 波' in labels")
             assert page.evaluate("destination==='ws://192.168.2.5:4174/play'")

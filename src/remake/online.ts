@@ -27,11 +27,22 @@ export function connectRoom(code: string, hooks: RoomHooks) {
     seat(code, _index, key) {
       history.replaceState({code, key}, '', roomURL(code));
       invite.hidden = false;
+      const share = matchMedia('(any-pointer: coarse)').matches && typeof navigator.share === 'function';
+      invite.value = share ? '分享邀请' : '复制邀请链接';
       invite.onclick = async () => {
+        const link = new URL(roomURL(code), location.href).href;
+        if (share) {
+          try {
+            await navigator.share({title:'Boxhead 双人合作 · '+code, url:link});
+            return;
+          } catch (error) {
+            if (error instanceof Error && error.name === 'AbortError') return;
+          }
+        }
         try {
-          await navigator.clipboard.writeText(location.href);
+          await navigator.clipboard.writeText(link);
           invite.value = '已复制邀请链接';
-        } catch { window.prompt('复制邀请链接', location.href); }
+        } catch { window.prompt('复制邀请链接', link); }
       };
     },
   }, resumeKey);

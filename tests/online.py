@@ -23,9 +23,16 @@ with sync_playwright() as pw:
     expect(a.locator("strong")).to_have_text("房间 "+code)
     assert a.url == base+"?mode=coop&room=18&difficulty=1&online="+code
     b.goto(base+"?mode=coop")
-    b.locator("#code").fill(code)
+    b.add_init_script("""Object.defineProperty(navigator,'share',{value:async data=>{window.shared=data}})""")
+    b.locator("#code").fill("123")
+    b.locator("#join").tap()
+    assert b.locator("#code").evaluate("e=>!e.validity.valid")
+    b.locator("#code").fill(a.url+"&extra=ignored")
+    expect(b.locator("#code")).to_have_value(code)
     b.locator("#join").tap()
     expect(b.locator("strong")).to_have_text("房间 "+code)
+    b.locator("#invite").tap()
+    assert b.evaluate("window.shared") == {"title":"Boxhead 双人合作 · "+code,"url":a.url}
     extra = browser.new_page()
     extra.goto(a.url)
     expect(extra.locator("#summary")).to_have_text("房间已满")

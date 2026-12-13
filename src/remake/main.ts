@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { connectRoom, roomURL } from './online';
 import { FrameMeter } from './frame-meter';
+import { inviteCode } from './invite';
 import { captions, isCharacter } from './characters';
 import { applySnapshot } from './snapshot';
 import { bindTouch } from './browser-touch';
@@ -97,10 +98,15 @@ async function boot() {
   const network = document.querySelector<HTMLElement>('#network')!;
   const code = document.querySelector<HTMLInputElement>('#code')!;
   function join() {
-    if (/^(0[1-9]|1[0-8])[0-3][0-9]{6}$/.test(code.value)) location.assign(roomURL(code.value));
-    else { code.setCustomValidity('请输入完整的 9 位房间号'); code.reportValidity(); }
+    const target = inviteCode(code.value);
+    if (target) location.assign(roomURL(target));
+    else { code.setCustomValidity('请输入 9 位房间号或粘贴邀请链接'); code.reportValidity(); }
   }
-  code.oninput = () => code.setCustomValidity('');
+  code.oninput = () => {
+    code.setCustomValidity('');
+    const target = inviteCode(code.value);
+    if (target && target !== code.value) code.value = target;
+  };
   document.querySelector<HTMLInputElement>('#join')!.onclick = join;
   const preferenceKey = 'boxhead-remake.selection.v1';
   function savedSelection(): Record<string, string> {
