@@ -26,6 +26,17 @@ with sync_playwright() as pw:
     extra.goto(a.url)
     expect(extra.locator("#summary")).to_have_text("房间已满")
     extra.close()
+    def visibility(hidden):
+        b.evaluate("""hidden=>{
+          Object.defineProperty(document,'hidden',{configurable:true,value:hidden});
+          document.dispatchEvent(new Event('visibilitychange'));
+        }""",hidden)
+    b.locator("button").tap()
+    expect(a.locator("#summary")).to_contain_text("队友已准备")
+    visibility(True)
+    expect(a.locator("#summary")).to_contain_text("队友未准备")
+    visibility(False)
+    expect(b.locator("button")).to_be_visible()
     def start():
         a.locator("button").click()
         b.locator("button").tap()
@@ -46,6 +57,15 @@ with sync_playwright() as pw:
     expect(a.locator("button")).to_have_text("准备继续")
     expect(b.locator("button")).to_have_text("准备继续")
     assert a.locator("canvas").first.evaluate("c=>c.toDataURL()") == b.locator("canvas").first.evaluate("c=>c.toDataURL()")
+    a.locator("button").click()
+    expect(b.locator("#summary")).to_contain_text("队友已准备")
+    visibility(True)
+    visibility(False)
+    b.locator("button").tap()
+    expect(a.locator("#panel")).to_be_hidden()
+    visibility(True)
+    expect(a.locator("button")).to_be_visible()
+    visibility(False)
     start()
     b.evaluate("window.peer.close()")
     expect(a.locator("#summary")).to_contain_text("等待断线重连")

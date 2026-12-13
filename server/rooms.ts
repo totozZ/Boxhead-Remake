@@ -94,6 +94,8 @@ export function attachRooms(server: Server, loadMap = localMap) {
       if (m.type === 'ping') return send(ws, { type: 'pong', time: m.time, frame: room.frame, epoch: room.epoch, stale: seat.stale });
       if (m.type === 'leave') return closeRoom(room, seat === room.seats[0] ? 'host-left' : 'guest-left');
       if (m.type === 'pause') {
+        // A backgrounded spectator in the lobby must not cancel the other seat's readiness.
+        if (!seat.ready) return;
         for (const s of room.seats) s.ready = false;
         lobby(room);
       }

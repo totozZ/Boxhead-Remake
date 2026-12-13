@@ -105,6 +105,12 @@ with sync_playwright() as pw:
             assert page.evaluate("destination==='ws://192.168.2.5:4174/play'")
             page.evaluate("tap('邀请')")
             assert page.evaluate("share.query") == 'room='+code
+            page.evaluate("tap('准备')")
+            web.wait_for_function("document.querySelector('#summary').textContent.includes('队友已准备')")
+            page.evaluate("cb.Hide()")
+            web.wait_for_function("document.querySelector('#summary').textContent.includes('队友未准备')")
+            page.evaluate("window.labels={};cb.Show()")
+            page.wait_for_function("'准备' in labels")
             web.locator("button").click()
             page.evaluate("tap('准备')")
             page.wait_for_function("'射击' in labels")

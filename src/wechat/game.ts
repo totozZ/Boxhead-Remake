@@ -364,7 +364,7 @@ async function boot() {
   }
   receive(wx.getLaunchOptionsSync?.());
   draw();
-  wx.onHide(() => { cancelSearch?.(); lanMenu = enteringIP = false; visible = false; if (running) net?.pause(); pause(); });
+  wx.onHide(() => { cancelSearch?.(); lanMenu = enteringIP = false; visible = false; net?.pause(); pause(); });
   wx.onShow(options => { visible = true; receive(options); resize(); draw(); });
   wx.onWindowResize(() => { resize(); draw(); });
   requestAnimationFrame(frame);

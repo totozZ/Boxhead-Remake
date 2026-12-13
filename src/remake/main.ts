@@ -313,7 +313,7 @@ async function boot() {
     draw();
   });
   const touch = bindTouch(() => {
-    if (running) pauseGame();
+    if (running || net) pauseGame();
   });
   const keys = new Set<string>();
   const pressed = new Set<string>();
@@ -565,6 +565,7 @@ async function boot() {
           game = newGame();
           renderer.resetFloor(game.best);
         }
+        if (document.hidden) { net?.pause(); return; }
         running = true;
         panel.hidden = true;
         elapsed = 0;
