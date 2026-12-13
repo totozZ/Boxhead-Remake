@@ -1,3 +1,4 @@
+import { deflateRawSync } from 'node:zlib';
 import { randomBytes, randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
@@ -7,6 +8,7 @@ import { snapshot } from '../src/remake/snapshot';
 
 const idle = (): Input => ({ x: 0, y: 0, fire: false });
 type Seat = {
+  compressed?: boolean;
   key: string; socket?: WebSocket; ready: boolean; input: Input; last: number; lastInput: number; sequence: number; stale: number;
 };
 type Room = { code: string; seats: Seat[]; game?: Game; finished: boolean; ending: number; epoch: number; frame: number };
@@ -79,6 +81,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
         }
         room = r;
         seat = s;
+        s.compressed = m.encoding === 'deflate1';
         s.socket = ws;
         s.last = Date.now();
         clearTimeout(timeout);
@@ -136,7 +139,10 @@ export function attachRooms(server: Server, loadMap = localMap) {
       lobby(room);
     });
   });
-  const timer = setInterval(() => {
+  // Schedule against a fixed clock so coarse timers do not slow every game tick.
+  let due = performance.now() + 40;
+  let timer = setTimeout(tick, 40);
+  function tick() {
     for (const r of rooms.values()) {
       const now = Date.now();
       if (r.seats.some(s => !s.socket && now - s.last > 30000)) {
@@ -150,10 +156,20 @@ export function attachRooms(server: Server, loadMap = localMap) {
       for (const s of r.seats) if (now - s.lastInput > 500) s.input = idle();
       g.step(r.seats[0].input, r.seats[1].input);
       const data = JSON.stringify({ type: 'state', epoch: r.epoch, frame: ++r.frame, state: snapshot(g) });
+      let packed: Buffer | undefined;
       for (const s of r.seats) {
         s.input.fire = false;
         s.input.weapon = undefined;
-        if (s.socket!.bufferedAmount < 131072) s.socket!.send(data);
+        if (s.socket!.bufferedAmount >= 131072) continue;
+        if (s.compressed && data.length >= 512) {
+          if (!packed) {
+            // Every packet decodes independently. Both seats share one compression pass.
+            const prefix = Buffer.allocUnsafe(4);
+            prefix.writeUInt32BE(r.frame);
+            packed = Buffer.concat([prefix, deflateRawSync(data, {level: 1})]);
+          }
+          s.socket!.send(packed);
+        } else s.socket!.send(data);
       }
       if (g.result && ++r.ending >= 16) {
         r.finished = true;
@@ -161,12 +177,15 @@ export function attachRooms(server: Server, loadMap = localMap) {
         lobby(r);
       }
     }
-  }, 40);
+    const now = performance.now();
+    due = Math.max(due + 40, now - 40);
+    timer = setTimeout(tick, Math.max(1, Math.ceil(due - now)));
+  }
   let stopped = false;
   function stop() {
     if (stopped) return;
     stopped = true;
-    clearInterval(timer);
+    clearTimeout(timer);
     for (const ws of hub.clients) ws.terminate();
     hub.close();
     rooms.clear();

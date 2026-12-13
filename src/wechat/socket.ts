@@ -5,7 +5,7 @@ interface Task {
   send(options: {data: string; fail(): void; complete(): void}): void;
   close(options: object): void;
   onOpen(cb: () => void): void;
-  onMessage(cb: (event: {data: string}) => void): void;
+  onMessage(cb: (event: {data: string | ArrayBuffer}) => void): void;
   onClose(cb: (event: {code: number; reason: string}) => void): void;
   onError(cb: () => void): void;
 }

@@ -17,7 +17,8 @@ with sync_playwright() as pw:
         set onmessage(fn) {
           if (!this.url.endsWith('/play')) { super.onmessage=fn; return; }
           super.onmessage=e=>{
-            const m=JSON.parse(e.data);
+            const m=typeof e.data==='string' ? JSON.parse(e.data) :
+              {type:'state',frame:new DataView(e.data).getUint32(0)};
             if(m.type==='state' && m.frame%4===0) return;
             setTimeout(()=>fn(e),120);
             if(m.type==='state' && m.frame%7===0) setTimeout(()=>fn(e),215);

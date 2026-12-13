@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { deflateSync, strToU8 } from 'fflate';
 import { session, type RoomSocket } from '../src/remake/session';
 
 afterEach(() => vi.useRealTimers());
@@ -22,6 +23,23 @@ function setup() {
   message({type:'start',epoch:1,ticks:0});
   return { socket, sockets, client, message, sent, state };
 }
+
+it('decodes UTF-8 snapshots and closes on a mismatched frame prefix', () => {
+  const {client,socket,state} = setup();
+  const snapshot = {ticks:1,enemies:[],pickupMessage:'中文'};
+  const body = deflateSync(strToU8(JSON.stringify({type:'state',epoch:1,frame:1,state:snapshot})));
+  const packet = new Uint8Array(4 + body.length);
+  packet.set(body,4);
+  const prefix = new DataView(packet.buffer);
+  prefix.setUint32(0,1);
+  socket.onmessage!({data:packet.buffer});
+  expect(state).toHaveBeenCalledWith(snapshot);
+  prefix.setUint32(0,2);
+  socket.onmessage!({data:packet.buffer});
+  expect(socket.close).toHaveBeenCalledOnce();
+  expect(state).toHaveBeenCalledOnce();
+  client.leave();
+});
 
 it('coalesces held movement but sends releases and fresh taps immediately', () => {
   const {client,sent,socket} = setup();

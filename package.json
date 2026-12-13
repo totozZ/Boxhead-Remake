@@ -16,6 +16,7 @@
     "preview:remake": "vite preview --config vite.remake.ts --port 4174 --strictPort",
     "build:wechat": "tsc && node tools/wechat/build.mjs",
     "build:remake": "tsc && vite build --config vite.remake.ts && npm run build:server",
+    "bench:rooms": "node tests/rooms-bench.mjs",
     "bench:routes": "node --experimental-transform-types tests/navigation-bench.mjs",
     "test:reference": "python tools/reference/sample.py && node --experimental-transform-types tests/reference.mjs",
     "replay": "node --experimental-transform-types tests/replay.mjs"

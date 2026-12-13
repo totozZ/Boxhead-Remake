@@ -1,3 +1,4 @@
+import { inflateSync, strFromU8 } from 'fflate';
 import type { Input } from './core';
 import type { Snapshot } from './snapshot';
 
@@ -13,7 +14,7 @@ export interface RoomSocket {
   send(data: string): void;
   close(): void;
   onopen: (() => void) | null;
-  onmessage: ((e: {data: string}) => void) | null;
+  onmessage: ((e: {data: string | ArrayBuffer}) => void) | null;
   onclose: ((e: {code: number; reason: string}) => void) | null;
 }
 
@@ -57,13 +58,25 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     const current = socket = createSocket();
     lastMessage = Date.now();
     socket.onopen = () => {
-      if (!stopped && current === socket) send({ type: 'join', code, key });
+      if (!stopped && current === socket) send({ type: 'join', code, key, encoding: 'deflate1' });
     };
     socket.onmessage = e => {
       if (stopped || current !== socket || current.readyState !== 1) return;
       lastMessage = Date.now();
-      received += e.data.length;
-      const m = JSON.parse(e.data);
+      const payload = e.data;
+      received += typeof payload === 'string' ? payload.length : payload.byteLength;
+      let m;
+      try {
+        if (typeof payload === 'string') m = JSON.parse(payload);
+        else {
+          const sequence = new DataView(payload).getUint32(0);
+          m = JSON.parse(strFromU8(inflateSync(new Uint8Array(payload,4))));
+          if (m.type !== 'state' || sequence !== m.frame) throw Error('Invalid frame');
+        }
+      } catch {
+        current.close();
+        return;
+      }
       if (m.type === 'seat') {
         if (attempts) reconnects++;
         attempts = 0;
