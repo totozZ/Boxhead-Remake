@@ -29,6 +29,27 @@ function setup(resumeKey = '') {
   return { socket, sockets, client, message, sent, state, stats, roster, lobby, end };
 }
 
+it('silences in-flight frames and drops held and queued controls until resume', () => {
+  const {client,message,socket,sent,state} = setup();
+  const held = {x:1,y:0,fire:true,held:true};
+  socket.bufferedAmount = 3000;
+  client.input(held);
+  socket.bufferedAmount = 0;
+  client.pause();
+  client.pause();
+  client.input(held);
+  const snapshot = {ticks:1,enemies:[],sounds:[540]};
+  message({type:'state',epoch:1,frame:1,state:snapshot});
+  expect(state).toHaveBeenLastCalledWith({...snapshot,sounds:[]});
+  expect(sent).toEqual([JSON.stringify({type:'pause'})]);
+  message({type:'start',epoch:2,ticks:1});
+  client.input({x:0,y:0,fire:false});
+  expect(JSON.parse(sent[1])).toMatchObject({x:0,fire:false,held:false,epoch:2});
+  message({type:'state',epoch:2,frame:1,state:snapshot});
+  expect(state).toHaveBeenLastCalledWith(snapshot);
+  client.leave();
+});
+
 it('counts down server time only while a teammate is offline', () => {
   const {client,message,lobby} = setup();
   const room = {type:'lobby',epoch:1,seats:['waiting','offline'],seconds:17};

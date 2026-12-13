@@ -350,11 +350,11 @@ function connect(value: string, resumeKey = '') {
     },
     state(state) {
       applySnapshot(game,state);
-      if (!visible) return;
       renderer.stamp(game);
+      if (!visible) return;
       if (running) meter.draw(game.ticks,drawScene);
       else drawScene();
-      playSounds();
+      if (running) playSounds();
     },
   }, resumeKey);
   select(id,true,difficulty);
@@ -387,6 +387,7 @@ function move(f: Finger) {
   if (pos) joystick = pos;
 }
 function begin(f: Finger) {
+  if (!visible) return;
   const px = width/2 + (f.clientX-left-width/2)/menuScale;
   const py = menuY + (f.clientY-top-menuY)/menuScale;
   for (const [id,z] of zones) {
@@ -396,7 +397,12 @@ function begin(f: Finger) {
       touch.begin(f.identifier,id);
       move(f);
     } else if (id === 'pause') {
-      if (net) { clear(); net.pause(); } else pause();
+      pause();
+      if (net) {
+        heading = '正在暂停';
+        action = detail = '';
+        net.pause();
+      }
     } else if (id === 'return') confirmReturn = true;
     else if (id === 'discard') { confirmReturn = false; saveSeat(); }
     else if (id === 'restore' && returning) {
@@ -532,7 +538,7 @@ async function boot() {
   receive(wx.getLaunchOptionsSync?.());
   draw();
   wx.onHide(() => { cancelSearch?.(); lanMenu = enteringIP = false; visible = false; net?.pause(); pause(); });
-  wx.onShow(options => { visible = true; receive(options); resize(); draw(); });
+  wx.onShow(options => { visible = true; receive(options); resize(); drawScene(); });
   wx.onWindowResize(() => { resize(); draw(); });
   requestAnimationFrame(frame);
 }

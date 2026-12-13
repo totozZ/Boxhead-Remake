@@ -9,6 +9,9 @@ with sync_playwright() as pw:
     for page in (a,b):
         page.on("pageerror",lambda e:errors.append(str(e)))
     b.add_init_script("""
+      window.stops=0;
+      const pause=HTMLMediaElement.prototype.pause;
+      HTMLMediaElement.prototype.pause=function(){stops++;return pause.call(this)};
       window.WebSocket = class extends WebSocket {
         constructor(...args) {
           super(...args);
@@ -62,10 +65,17 @@ with sync_playwright() as pw:
     print(info.inner_text())
     b.keyboard.down('d')
     b.wait_for_timeout(450)
-    b.keyboard.up('d')
-    b.wait_for_timeout(350)
-    b.keyboard.press('p')
+    before = b.evaluate("""()=>{
+      const prior=stops;
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+      if(stops<=prior) throw Error('Audio not stopped before pause acknowledgement');
+      return sentCount;
+    }""")
     expect(b.locator('button')).to_have_text('准备继续')
+    assert b.evaluate("sentCount")==before
+    b.keyboard.up('d')
+    b.evaluate("delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))")
     assert a.locator('output').inner_text() == b.locator('output').inner_text()
     assert a.locator('canvas').first.evaluate('c=>c.toDataURL()') == b.locator('canvas').first.evaluate('c=>c.toDataURL()')
     start()

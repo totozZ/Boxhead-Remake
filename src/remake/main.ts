@@ -350,7 +350,12 @@ async function boot() {
     weapon = weapon2 = undefined;
   }
   function pauseGame() {
-    if (net) { clear(); net.pause(); }
+    if (net) {
+      running = false;
+      clear();
+      mixer.stop();
+      net.pause();
+    }
     else show('PAUSED', '继续游戏');
   }
   function show(label: string, action: string) {
@@ -632,7 +637,7 @@ async function boot() {
         renderer.stamp(game);
         if (running && !document.hidden) drawScene();
         else draw();
-        for (const id of game.sounds) mixer.play(id);
+        if (running && !document.hidden) for (const id of game.sounds) mixer.play(id);
       },
     });
   } else show('', game.ticks ? '继续回放后的游戏' : '开始游戏');

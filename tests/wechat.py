@@ -95,7 +95,7 @@ with sync_playwright() as pw:
             getWindowInfo:()=>({windowWidth:innerWidth,windowHeight:innerHeight,pixelRatio:window.insets?2:1,safeArea:window.insets}),
             getFileSystemManager:()=>({readFileSync:()=>buf}),
             createImage:()=>new Image(),
-            createInnerAudioContext:()=>({play(){plays.push([this.src,this.volume])}, stop(){}}),
+            createInnerAudioContext:()=>({play(){plays.push([this.src,this.volume])}, stop(){window.stops=(window.stops||0)+1}}),
             setStorageSync:(k,v)=>{saved[k]=v;sessionStorage.wxStore=JSON.stringify(saved)},getStorageSync:k=>saved[k],
           };
           for (const k of ['TouchStart','TouchMove','TouchEnd','TouchCancel','WindowResize','Hide','Show'])
@@ -196,9 +196,18 @@ with sync_playwright() as pw:
             page.evaluate("window.labels={};cb.WindowResize();tap('准备继续')")
             page.wait_for_function("'射击' in labels")
             page.wait_for_timeout(1250)
-            page.evaluate("cb.Hide();cb.Show()")
+            page.evaluate("""()=>{
+              tap('', '射击');
+              const before=window.stops||0;
+              cb.Hide();
+              if(window.stops<=before)throw Error('Missing immediate audio stop');
+              tap('', '射击');
+              cb.Show();
+            }""")
             web.locator("button").wait_for()
             page.wait_for_function("'准备继续' in labels")
+            assert web.locator("#gun2").inner_text() == "P2 UZI 99"
+            assert page.evaluate("sceneCanvas.toDataURL()") == web.locator("canvas").first.evaluate("c=>c.toDataURL()")
             assert page.evaluate("Object.keys(labels).some(s=>s.includes(' FPS') && s.includes('绘制') && !s.includes('更新'))")
             page.screenshot(path=f'.local/wx-net-stats-{orientation}.png')
             # Destroy the runtime and all sockets, preserving only simulated wx storage.

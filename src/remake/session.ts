@@ -30,7 +30,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
   let received = 0, sent = 0, ping = 0, frames = 0, entities = 0, last = 0;
   let epoch = 0, frame = 0, seq = 0, gaps = 0, stale = 0, reconnects = 0, delay = 0;
   let previous: Input | undefined, lastSent = 0, pending: Input | undefined;
-  let active = false, queuedAt = 0;
+  let active = false, pausing = false, queuedAt = 0;
   let lastMessage = Date.now(), measured = lastMessage;
   let snapshotRate = 0;
   let retryable = false;
@@ -42,7 +42,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     hooks.lobby(offlineTitle, '你是 P' + (index+1) + '　等待断线重连 · 剩余 ' + seconds + ' 秒', '');
   }
   function input(value: Input) {
-    if (!active || socket.readyState !== 1) return;
+    if (!active || pausing || socket.readyState !== 1) return;
     const now = Date.now();
     if (pending && now - queuedAt > 480) pending = undefined;
     const next = { x: value.x, y: value.y, held: !!value.held, fire: !!(value.fire || pending?.fire),
@@ -131,6 +131,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
           offline || (ready && other === 'ready') ? '' : ready ? '取消准备' :
             m.finished ? '再来一局' : m.ticks ? '准备继续' : '准备');
       } else if (m.type === 'start') {
+        pausing = false;
         offlineTitle = '';
         waiting = false;
         active = true;
@@ -147,7 +148,8 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         frames++;
         entities = m.state.enemies.length + 2;
         last = m.state.ticks;
-        hooks.state(m.state);
+        // Preserve the final scene while the pause travels to the host.
+        hooks.state(pausing ? {...m.state, sounds: []} : m.state);
         if (lastMessage - measured >= 1000) report(lastMessage);
       } else if (m.type === 'pong') {
         if (m.epoch === lobbyEpoch) showRemaining(m.seconds);
@@ -220,7 +222,12 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       open();
     },
     choose: (character: Character) => send({ type: 'character', character }),
-    pause: () => send({ type: 'pause' }),
+    pause() {
+      if (stopped || (active && pausing)) return;
+      pausing = active;
+      previous = pending = undefined;
+      send({ type: 'pause' });
+    },
     input,
   };
 }
