@@ -1,4 +1,5 @@
 import { deflateRawSync } from 'node:zlib';
+import { channel } from 'node:diagnostics_channel';
 import { randomBytes, randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
@@ -7,6 +8,7 @@ import { Game, type Input, type Room as MapData } from '../src/remake/core';
 import { snapshot } from '../src/remake/snapshot';
 
 const idle = (): Input => ({ x: 0, y: 0, fire: false });
+const timing = channel('boxhead.rooms.tick');
 type Seat = {
   compressed?: boolean;
   key: string; socket?: WebSocket; ready: boolean; input: Input; last: number; lastInput: number; sequence: number; stale: number;
@@ -146,6 +148,9 @@ export function attachRooms(server: Server, loadMap = localMap) {
   let due = performance.now() + 40;
   let timer = setTimeout(tick, 40);
   function tick() {
+    const measure = timing.hasSubscribers;
+    const started = measure ? performance.now() : 0;
+    let steps = 0, logicMs = 0;
     for (const r of rooms.values()) {
       const now = Date.now();
       if (r.seats.some(s => !s.socket && now - s.last > 30000)) {
@@ -157,7 +162,12 @@ export function attachRooms(server: Server, loadMap = localMap) {
       if (!g || r.finished || !r.seats.every(s => s.socket && s.ready)) continue;
       // A suspended phone can stop delivering input before its socket times out.
       for (const s of r.seats) if (now - s.lastInput > 500) s.input = idle();
+      const before = measure ? performance.now() : 0;
       g.step(r.seats[0].input, r.seats[1].input);
+      if (measure) {
+        logicMs += performance.now() - before;
+        steps++;
+      }
       const data = JSON.stringify({ type: 'state', epoch: r.epoch, frame: ++r.frame, state: snapshot(g) });
       let packed: Buffer | undefined;
       for (const s of r.seats) {
@@ -181,6 +191,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
       }
     }
     const now = performance.now();
+    if (steps) timing.publish({steps, logicMs, totalMs: now - started});
     due = Math.max(due + 40, now - 40);
     timer = setTimeout(tick, Math.max(1, Math.ceil(due - now)));
   }
