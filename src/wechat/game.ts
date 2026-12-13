@@ -1,6 +1,7 @@
 import { gunzipSync, strFromU8 } from 'fflate';
 import { session } from '../remake/session';
 import { FrameMeter } from '../remake/frame-meter';
+import { clipVolume } from '../remake/audio';
 import { inviteCode, validRoom as valid } from '../remake/invite';
 import { captions, isCharacter, nextCharacter, type Character } from '../remake/characters';
 import { applySnapshot } from '../remake/snapshot';
@@ -13,7 +14,7 @@ import { TouchInput } from '../remake/touch';
 
 type Finger = { identifier: number; clientX: number; clientY: number };
 type Listener = (event: { changedTouches: Finger[] }) => void;
-type Sound = { src: string; play(): void; stop(): void };
+type Sound = { src: string; volume: number; play(): void; stop(): void };
 type Pack = { rooms: Scene[]; xsi: Xsi; manifest: {
   files: Record<string, string>; symbols: Record<string, string>;
 } };
@@ -91,6 +92,13 @@ const sounds = new Map<number, Sound>();
 const images: Record<string, HTMLImageElement> = {};
 let pack: Pack, game: Game, renderer: Renderer;
 let room = 12, running = false, visible = true, muted = false;
+let volume = 100;
+function applyAudio() {
+  for (const [id,sound] of sounds) {
+    sound.volume = clipVolume(id,volume);
+    if (muted) sound.stop();
+  }
+}
 let selectedDifficulty = 0;
 let preferred: Character | undefined, pendingCharacter: Character | undefined;
 let roster: Character[] = [], canChoose = false;
@@ -184,7 +192,9 @@ function draw() {
       text(meter.label,cx,cy-76,Math.min(12,panelWidth/29),'#8deaff');
     }
     if (net) {
-      text(heading,cx,cy-43,18);
+      text(heading,cx,cy-43,heading.length > 15 ? 13 : 17);
+      zone('audio',muted ? '静音' : '音效',cx-110,cy-43,22,muted ? '#77362a' : '#205268');
+      zone('volume',volume+'%',cx+110,cy-43,22,'#205268');
       if (!game.ticks && code) {
         c.fillStyle = '#080808dc';
         c.fillRect(panelX,cy-87,panelWidth,22);
@@ -435,9 +445,14 @@ function begin(f: Finger) {
       wx.shareAppMessage({ title: 'Boxhead 双人合作 · ' + code, query: 'room=' + code });
     }
     else if (id === 'prev' || id === 'next') select(room+(id==='prev'?-1:1));
-    else if (id === 'audio') {
-      muted = !muted;
-      try { wx.setStorageSync('mute', Number(muted)); } catch { /* Session only. */ }
+    else if (id === 'audio' || id === 'volume') {
+      if (id === 'audio') muted = !muted;
+      else volume = volume === 25 ? 100 : volume-25;
+      applyAudio();
+      try {
+        wx.setStorageSync('mute', Number(muted));
+        wx.setStorageSync('volume', volume);
+      } catch { /* Session only. */ }
     } else {
       if (game.result || id === 'reset') select(room);
       meter.reset(game.ticks);
@@ -478,12 +493,15 @@ async function boot() {
     const saved = Number(wx.getStorageSync('room'));
     if (Number.isInteger(saved) && saved >= 1 && saved <= 18) room = saved;
     muted = wx.getStorageSync('mute') === 1;
+    const savedVolume = wx.getStorageSync('volume');
+    if (typeof savedVolume === 'number' && [25,50,75,100].includes(savedVolume)) volume = savedVolume;
     const character = wx.getStorageSync('character');
     if (isCharacter(character)) preferred = character;
     const level = wx.getStorageSync('difficulty');
     if (typeof level === 'number' && Number.isInteger(level) && difficulties[level]) selectedDifficulty = level;
     loadSeat();
   } catch { /* Defaults. */ }
+  applyAudio();
   resize();
   select(room);
   wx.onTouchStart(e => e.changedTouches.forEach(begin));

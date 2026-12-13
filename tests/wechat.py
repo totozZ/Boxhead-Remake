@@ -95,7 +95,7 @@ with sync_playwright() as pw:
             getWindowInfo:()=>({windowWidth:innerWidth,windowHeight:innerHeight,pixelRatio:window.insets?2:1,safeArea:window.insets}),
             getFileSystemManager:()=>({readFileSync:()=>buf}),
             createImage:()=>new Image(),
-            createInnerAudioContext:()=>({play(){plays.push(this.src)}, stop(){}}),
+            createInnerAudioContext:()=>({play(){plays.push([this.src,this.volume])}, stop(){}}),
             setStorageSync:(k,v)=>{saved[k]=v;sessionStorage.wxStore=JSON.stringify(saved)},getStorageSync:k=>saved[k],
           };
           for (const k of ['TouchStart','TouchMove','TouchEnd','TouchCancel','WindowResize','Hide','Show'])
@@ -150,6 +150,10 @@ with sync_playwright() as pw:
             page.wait_for_function("'P2  BERT  ›' in labels && saved.character==='GIJOE'")
             web.wait_for_function("document.querySelector('#teammate').textContent==='队友 BERT'")
             page.screenshot(path=f'.local/wx-roster-{orientation}.png')
+            page.evaluate("tap('音效');tap('100%');tap('75%')")
+            assert page.evaluate("saved.mute===1 && saved.volume===50 && '静音' in labels")
+            assert not web.locator("#mute").is_checked()
+            assert web.locator("#volume").input_value() == '100'
             page.evaluate("tap('邀请')")
             assert page.evaluate("share.query") == 'room='+code
             page.evaluate("tap('准备')")
@@ -173,8 +177,11 @@ with sync_playwright() as pw:
             page.evaluate("tap('射击');cb.TouchEnd({changedTouches:[{identifier:0}]})")
             page.wait_for_function("'UZI 99' in labels")
             assert web.locator("#gun2").inner_text() == "P2 UZI 99"
+            assert page.evaluate("plays.length===0")
             page.evaluate("tap('暂停')")
             page.wait_for_function("'准备继续' in labels")
+            page.evaluate("tap('静音')")
+            assert page.evaluate("saved.mute===0 && saved.volume===50")
             web.locator("button").wait_for()
             assert page.evaluate("sceneCanvas.toDataURL()") == web.locator("canvas").first.evaluate("c=>c.toDataURL()")
             web.evaluate("peer.close()")
@@ -205,11 +212,14 @@ with sync_playwright() as pw:
             assert page.evaluate("v=>('回到房间 '+v) in labels", code)
             page.evaluate("tap('确认')")
             page.wait_for_function("'准备继续' in labels && 'UZI 99' in labels")
+            assert page.evaluate("'50%' in labels && '音效' in labels")
             assert web.locator("#teammate").inner_text() == "队友 BERT"
             assert page.evaluate("destination==='ws://192.168.2.5:4174/play'")
             web.locator("button").click()
             page.evaluate("tap('准备继续')")
             page.wait_for_function("'射击' in labels")
+            page.evaluate("tap('射击');cb.TouchEnd({changedTouches:[{identifier:0}]})")
+            page.wait_for_function("plays.some(([,v])=>v===0.5)")
             page.evaluate("window.labels={};cb.WindowResize();tap('暂停')")
             page.wait_for_function("'准备继续' in labels")
             page.evaluate("tap('退出')")

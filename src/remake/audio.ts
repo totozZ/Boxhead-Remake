@@ -1,5 +1,10 @@
 const key = 'boxhead-remake.audio.v1';
 
+export function clipVolume(id: number, level: number) {
+  const gain = id >= 542 && id <= 545 ? 0.8 : id === 540 ? 0.7 : 1;
+  return gain * (level / 100);
+}
+
 export class SoundMixer {
   private voice?: HTMLAudioElement;
   private level = 100;
@@ -15,8 +20,7 @@ export class SoundMixer {
     this.muted = muted;
     for (const [id, clip] of Object.entries(this.clips)) {
       // Retain the requested death voice level; player scream follows CSound.
-      const gain = +id >= 542 && +id <= 545 ? 0.8 : +id === 540 ? 0.7 : 1;
-      clip.volume = gain * (this.level / 100);
+      clip.volume = clipVolume(+id, this.level);
       clip.muted = muted;
     }
     if (muted || !this.level) this.stop();

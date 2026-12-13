@@ -45,6 +45,11 @@ with sync_playwright() as pw:
     expect(b.locator("button")).to_have_text("重试")
     b.locator("button").tap()
     expect(b.locator("strong")).to_have_text("房间 "+code)
+    b.locator("#volume").fill("50")
+    b.locator("#mute").check()
+    expect(b.locator("#volume-value")).to_have_text("50%")
+    expect(a.locator("#volume")).to_have_value("100")
+    expect(a.locator("#mute")).not_to_be_checked()
     b.locator("#invite").tap()
     assert b.evaluate("window.shared") == {"title":"Boxhead 双人合作 · "+code,"url":a.url}
     extra = browser.new_page()
@@ -105,7 +110,7 @@ with sync_playwright() as pw:
     a.evaluate("peer.send(JSON.stringify({type:'character',character:'Swat'}))")
     for w,h in [(844,390),(568,320),(320,568),(390,844)]:
         b.set_viewport_size({"width":w,"height":h})
-        for selector in ["#frameinfo","#netinfo","#invite","#my-character","button"]:
+        for selector in ["#frameinfo","#netinfo","#invite","#my-character","button","#volume","#mute"]:
             expect(b.locator(selector)).to_be_in_viewport(ratio=1)
         b.screenshot(path=f".local/online-stats-{w}.png")
     assert a.locator("canvas").first.evaluate("c=>c.toDataURL()") == b.locator("canvas").first.evaluate("c=>c.toDataURL()")
@@ -119,6 +124,9 @@ with sync_playwright() as pw:
         expect(page.locator("#teammate")).to_have_text("队友 BERT" if seat=="P1" else "队友 BAMBO")
         assert page.evaluate("history.state.code===new URL(location.href).searchParams.get('online') && !location.href.includes(history.state.key)")
     restored(b, "P2")
+    expect(b.locator("#volume")).to_have_value("50")
+    expect(b.locator("#mute")).to_be_checked()
+    b.locator("#mute").uncheck()
     start()
     restored(a, "P1")
     expect(b.locator("button")).to_be_visible()

@@ -358,7 +358,9 @@
     #network [hidden], #network[hidden], #invite[hidden] { display: none; }
     #network { max-width: 94vw; }
     #network #code { width: 115px; }
-    .online #panel nav, .online #characters, .online #rules, .online #panel .options { display: none; }
+    .online #panel nav, .online #characters, .online #rules,
+    .online #edit-keys, .online #panel label:has(#equal-speed, #spread) { display: none; }
+    .online #panel .options:not(#rules) { background: #111e; }
     .online #summary { font-size: 15px; }
     #roster:not([hidden]) { display: flex; gap: 8px; align-items: center; background: #111e; padding: 3px 8px; }
     #roster select { padding: 6px; color: white; background: #205268; border: 1px solid #76dbff; }
@@ -370,6 +372,9 @@
       .online #panel { grid-template-columns: repeat(2,minmax(0,1fr)); }
       .online #panel > * { grid-column: 1 / -1; }
       .online #panel strong { font-size: 27px; }
+      .online #panel { row-gap: 3px; }
+      .online #panel #roster label { padding-block: 1px; }
+      .online #panel .options label { min-height: 36px; padding-block: 2px; }
       .online #summary { font-size: 13px; line-height: 1.45; padding: 5px; }
       .online #panel:has(button:not([hidden])) #invite { grid-column: 1; justify-self: end; height: 44px; }
       .online #panel:has(#invite:not([hidden])) button { grid-column: 2; justify-self: start; }
