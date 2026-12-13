@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { bindTouch } from './browser-touch';
 import { bindControls, keyName } from './controls';
 import { bindAudio, SoundMixer } from './audio';
 import { Game, difficulties, type PlayerState, type Slot, type GameOptions } from './core';
@@ -288,11 +289,15 @@ async function boot() {
     updateLegend();
     draw();
   });
+  const touch = bindTouch(() => {
+    if (running) show('PAUSED', '继续游戏');
+  });
   const keys = new Set<string>();
   const pressed = new Set<string>();
   let weapon: Slot | undefined;
   let weapon2: Slot | undefined;
   function clear() {
+    touch.clear();
     keys.clear();
     pressed.clear();
     fire = false;
@@ -460,13 +465,16 @@ async function boot() {
           elapsed -= 1000 / game.rate;
           const coop = !!game.partner;
           const held = (code: string) => keys.has(code) || pressed.has(code);
+          const finger = touch.sample();
+          if (finger.cycle) weapon = game.cycle(1);
+          const moving = finger.x || finger.y;
           game.step({
-            x: coop ? +held(p1.right) - +held(p1.left) : down(p1.left, p2.left) ? -1 : +down(p1.right, p2.right),
-            y: coop ? +held(p1.down) - +held(p1.up) : down(p1.up, p2.up) ? -1 : +down(p1.down, p2.down),
+            x: moving ? finger.x : coop ? +held(p1.right) - +held(p1.left) : down(p1.left, p2.left) ? -1 : +down(p1.right, p2.right),
+            y: moving ? finger.y : coop ? +held(p1.down) - +held(p1.up) : down(p1.up, p2.up) ? -1 : +down(p1.down, p2.down),
             equalSpeed: equalSpeed.checked,
             spread: spread.checked,
-            fire,
-            held: coop ? held(p1.shoot) : down(p2.shoot, p1.shoot),
+            fire: fire || finger.fire,
+            held: finger.held || (coop ? held(p1.shoot) : down(p2.shoot, p1.shoot)),
             weapon,
           }, coop ? {
             x: +held(p2.right) - +held(p2.left),
