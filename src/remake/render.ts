@@ -74,6 +74,9 @@ export async function load(number = 12) {
     ) ||
     !room.devilHands ||
     !room.devilSpawn ||
+    characters.some((name) =>
+      ['Back', 'Front', 'Side', 'Top'].some((side) => !images[name + '_Body_' + side]),
+    ) ||
     !images[716] ||
     !images['fireball-15'] ||
     !xsi.splats ||
@@ -107,6 +110,19 @@ const swat: Record<string, number> = {
   LowerArm: 51,
   UpperArm: 51,
   Hand: 0,
+};
+export const characters = ['Swat', 'Bond', 'GIJOE', 'Bambo'] as const;
+type Character = (typeof characters)[number];
+const colors: Record<Character, Record<string, number>> = {
+  Swat: swat,
+  Bond: { ...swat, Hair: 0 },
+  GIJOE: {
+    Hair: 0, Bandana: 14601386, Cloth: 14601386,
+    UpperArm: 14601386, LowerArm: 14601386, Hand: 16764057,
+  },
+  Bambo: {
+    Hair: 0, Bandana: 16711680, LowerArm: 16764057, UpperArm: 16764057, Hand: 0,
+  },
 };
 const devil: Record<string, number> = {
   Bandana: 0xff0000,
@@ -178,11 +194,21 @@ export class Renderer {
       f.restore();
     }
   }
+  character: Character = 'Swat';
+
+  portrait(character: Character, actor: Actor) {
+    const preview = surface(64, 64);
+    preview.drawImage(this.sprite(actor, true, 1, undefined, character),
+      32, 24, 64, 64, 0, 0, 64, 64);
+    return preview.canvas;
+  }
+
   private sprite(
     actor: Actor,
     player: boolean,
     weapon: number,
     reaction?: Game['playerHit'],
+    character = this.character,
   ) {
     const {
       xsi: { clips, materials },
@@ -203,12 +229,12 @@ export class Renderer {
       clip,
       reaction ? { dir: actor.dir, frame: reaction.frame } : actor,
     );
-    const key = [group, name, dir, frame].join('/');
+    const key = [player ? character : group, group, name, dir, frame].join('/');
     const existing = this.cache.get(key);
     if (existing) return existing;
     const base = clips['Player_' + name].frames[dir][frame].Models;
     const overlay = clip.frames[dir][frame].Models;
-    const skin = player
+    const skin = player && (character === 'Swat' || character === 'GIJOE')
       ? clips['Player_Alternate1_' + name].frames[dir][frame].Models
       : overlay;
     const models: Model[] = [];
@@ -251,7 +277,9 @@ export class Renderer {
         const texture =
           images[
             mat.startsWith('Body_')
-              ? (player ? 'Swat_' : group) + mat
+              ? (player ? character + '_' : group) + mat
+              : player && character === 'Bambo' && mat.startsWith('Head_')
+              ? 'Bambo_' + mat
               : mat + '_MC'
           ];
         if (m && texture) {
@@ -260,7 +288,7 @@ export class Renderer {
           c.fillStyle = pattern;
         } else {
           const value =
-            (player ? swat : actor.kind === 'devil' ? devil : zombie)[mat] ??
+            (player ? colors[character] : actor.kind === 'devil' ? devil : zombie)[mat] ??
             materials[mat]?.mColor ??
             0;
           c.fillStyle = '#' + value.toString(16).padStart(6, '0');

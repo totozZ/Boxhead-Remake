@@ -131,7 +131,19 @@
       color: white;
       background: #351713;
     }
-    .replay nav, nav:empty { display: none; }
+    #characters { display: flex; gap: 3px; }
+    #panel #characters label {
+      position: relative;
+      flex-direction: column;
+      padding: 0 4px 5px;
+      font: bold 12px Arial, sans-serif;
+      border-bottom: 3px solid #666;
+    }
+    #characters input { position: absolute; opacity: 0; }
+    #characters canvas { width: clamp(48px, 10vw, 64px); height: auto; }
+    #panel #characters label:has(:checked) { background: #351713; border-color: #ee392b; }
+    #characters label:focus-within { outline: 2px solid white; }
+    .replay #characters, .replay nav, nav:empty { display: none; }
     #panel input {
       accent-color: #ee392b;
     }
@@ -162,6 +174,7 @@
       <div id="panel">
         <strong>LOADING</strong>
         <nav aria-label="选择地图并新开一局"></nav>
+        <div id="characters" role="radiogroup" aria-label="选择角色"></div>
         <button hidden>开始游戏</button>
         <div class="options">
           <label><input type="checkbox" id="equal-speed" />八方向等速</label>

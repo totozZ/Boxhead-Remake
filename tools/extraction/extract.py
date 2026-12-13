@@ -25,7 +25,7 @@ names = {i.text: n.text for x in tags if x.get("type") == "ExportAssetsTag"
          for i, n in zip(x[0], x[1])}
 sprites = {x.get("spriteId"): x[0] for x in tags if x.get("type") == "DefineSpriteTag"}
 bounds = {x.get("shapeId"): x.find("shapeBounds") for x in tags if x.get("shapeId")}
-images = [67, 69, 70, 72, 76, 78, 116, 118, 121, 123, 129, 131, 135, 137, 594, 595, 596, 597, 598, 645, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 716, 717, 718, 719, 749, 750, 751]
+images = [67, 69, 70, 72, 76, 78, 116, 118, 121, 123, 129, 131, 135, 137, 594, 595, 596, 597, 598, 645, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 709, 710, 711, 712, 720, 722, 723, 725, 729, 731, 733, 735, 736, 738, 740, 716, 717, 718, 719, 749, 750, 751]
 sounds = [539, 540, 542, 543, 544, 545, 546, 551, 553, 558, 562]
 ffdec("-selectid", ",".join(map(str, images + sounds + [590])), "-format",
       "sprite:png,shape:png,sound:wav", "-export", "sprite,shape,sound", TMP / "out", "Boxhead_2Play.swf")

@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
-import { Game, fps } from './core';
-import { load, Renderer } from './render';
+import { Actor, Game, fps } from './core';
+import { characters, load, Renderer } from './render';
 
 const panel = document.querySelector<HTMLElement>('#panel')!;
 const title = document.querySelector('strong')!;
@@ -41,6 +41,37 @@ async function boot() {
   const newGame = () =>
     new Game(assets.room, 12, crypto.getRandomValues(new Uint32Array(1))[0]);
   let game = newGame();
+  const selected = new URLSearchParams(location.search).get('character');
+  renderer.character = characters.find((name) => name === selected) ?? 'Swat';
+  function updateLinks() {
+    for (const link of nav.querySelectorAll('a')) {
+      const url = new URL(link.href);
+      url.searchParams.set('character', renderer.character);
+      link.href = url.href;
+    }
+  }
+  updateLinks();
+  const choices = document.querySelector('#characters')!;
+  const portraitActor = new Actor(0, 0, 'player');
+  portraitActor.dir = 1;
+  for (const character of characters) {
+    const label = document.createElement('label');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'character';
+    radio.value = character;
+    radio.checked = renderer.character === character;
+    radio.onchange = () => {
+      renderer.character = character;
+      const url = new URL(location.href);
+      url.searchParams.set('character', character);
+      history.replaceState(null, '', url);
+      updateLinks();
+      draw();
+    };
+    label.append(radio, renderer.portrait(character, portraitActor), character.toUpperCase());
+    choices.append(label);
+  }
   let running = false,
     fire = false,
     previous = 0,
@@ -80,6 +111,9 @@ async function boot() {
   };
   window.onkeyup = (e) => keys.delete(e.code);
   window.onkeydown = (e) => {
+    if (!running && e.target instanceof HTMLInputElement &&
+        e.target.name === 'character' && (e.code.startsWith('Arrow') || e.code === 'Space'))
+      return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.code;
     if (!running && e.target instanceof HTMLAnchorElement && k === 'Enter')

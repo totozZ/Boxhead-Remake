@@ -1,6 +1,6 @@
 # BOXHEAD REMAKE
 
-本地研究原型。当前可玩的是 **5 张单人地图**的连续波次，第二波开始出现恶魔。原有网页说明见 [参考版 README](docs/REFERENCE_README.md)。本地生成的资源和构建产物请勿公开分发。
+本地研究原型。当前可玩的是 **5 张单人地图**的连续波次，第二波开始出现恶魔。开始或暂停时可选择 SWAT、Bond、GIJOE、Bambo。更新角色资源后请重新执行 npm run extract。原有网页说明见 [参考版 README](docs/REFERENCE_README.md)。本地生成的资源和构建产物请勿公开分发。
 
 ## 启动
 

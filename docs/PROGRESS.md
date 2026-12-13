@@ -2,6 +2,12 @@
 
 每次开工先通读 [PLAN.md](PLAN.md)。本轮处于独立网页首个可玩闭环，尚未达到逐帧复原。工作区已有本地资源，npm run remake 启动 5174。新副本先 npm ci、npm run extract。参考站 npm run dev -- --host 127.0.0.1，端口 5173。
 
+## 12 月 13 日 · 单人四角色选择
+
+开始、暂停和结束面板可选 SWAT、Bond、GIJOE、Bambo。预览与游戏共用 XSI 合成，选择保存在网址，换图、重开保留。暂停换装为独立版便利功能，不改属性。旧工作区需 npm run extract，本机已提取 79 个媒体文件。55 项单测、五图回放、独立构建及 python tests/characters.py 通过（启动 5174 后运行）。Chromium 验证四种画面、暂停、键盘、重开和切图。未逐像素对照所有动作，原版完整菜单仍待开发。
+
+检查剩余 13 图均有 World_Init_Barrel 或 World_Init_Wall。下一步先接入动态阻挡及场景物件，再扩充选图。下方历史条目中的对照任务保留为回归项目。
+
 ## 12 月 13 日 · Forest Box 同图对照
 
 新增 npm run test:reference。使用本地 Ruffle 和 Chromium 在内存中给指定 SHA-256 的 SWF 增加采样脚本，跳过菜单，按玩家控制调用次数替换四个方向键的查询，保留原版移动与碰撞。原文件不变，记录只写入 .local。第 12 图固定路线覆盖起停、贴墙、滑动、八方向和连续步行动画循环。
