@@ -82,7 +82,7 @@ async function boot() {
   const entry = params.get('mode');
   const saved = savedSelection();
   if (params.size === 1 && entry && ['solo', 'coop', 'duel'].includes(entry)) {
-    for (const key of ['character', 'skin2', 'difficulty', 'speed', 'devils', 'target', 'left'])
+    for (const key of ['character', 'skin2', 'difficulty', 'speed', 'devils', 'collisions', 'damage', 'target', 'left'])
       if (saved[key]) params.set(key, saved[key]);
     const last = saved['room-' + entry];
     params.set('room', levels.has(Number(last)) ? last : entry === 'solo' ? '9' : '1');
@@ -98,6 +98,9 @@ async function boot() {
   const difficulty = document.querySelector<HTMLSelectElement>('#difficulty')!;
   const speed = document.querySelector<HTMLSelectElement>('#speed')!;
   const devils = document.querySelector<HTMLInputElement>('#devils')!;
+  const collisions = document.querySelector<HTMLInputElement>('#collisions')!;
+  const damage = document.querySelector<HTMLInputElement>('#damage')!;
+  const flags = [devils, collisions, damage];
   const replay = import.meta.env.DEV && number === 12 && Number(params.get('replay')) > 0;
   difficulties.forEach(({ label, wave }, index) => {
     difficulty.add(new Option(label + ' · 第 ' + wave + ' 波', String(index)));
@@ -112,7 +115,7 @@ async function boot() {
       if (value && Array.from(select.options).some((o) => o.value === value))
         select.value = value;
     }
-    devils.checked = params.get('devils') !== '0';
+    for (const flag of flags) flag.checked = params.get(flag.id) !== '0';
   }
   function settings(): GameOptions {
     return {
@@ -121,6 +124,8 @@ async function boot() {
       difficulty: difficulty.selectedIndex,
       speed: speed.value === '2' ? 2 : speed.value === '0.5' ? 0.5 : 1,
       devils: devils.checked,
+      collisions: collisions.checked,
+      damage: damage.checked,
     };
   }
   function setRules(url: URL) {
@@ -140,8 +145,10 @@ async function boot() {
       else url.searchParams.set('mode', 'solo');
       url.searchParams.delete('skin2');
     }
-    if (devils.checked) url.searchParams.delete('devils');
-    else url.searchParams.set('devils', '0');
+    for (const flag of flags) {
+      if (flag.checked) url.searchParams.delete(flag.id);
+      else url.searchParams.set(flag.id, '0');
+    }
   }
   const assets = await load(number);
   if (!assets.room.partners?.length) throw Error('Re-extract player starts');
@@ -176,6 +183,7 @@ async function boot() {
     data['room-' + mode.value] = String(room);
     data.character = renderer.character;
     data.speed = speed.value;
+    data.collisions = collisions.checked ? '1' : '0';
     if (mode.value !== 'solo') data.skin2 = skin2.value;
     if (mode.value === 'duel') {
       data.target = target.value;
@@ -183,6 +191,7 @@ async function boot() {
     } else {
       data.difficulty = difficulty.value;
       data.devils = devils.checked ? '1' : '0';
+      data.damage = damage.checked ? '1' : '0';
     }
     try { localStorage.setItem(preferenceKey, JSON.stringify(data)); } catch { /* Optional. */ }
   }
@@ -199,6 +208,7 @@ async function boot() {
     partnerChoice.hidden = mode.value === 'solo';
     renderer.swapped = mode.value === 'duel' && left.value === 'p2';
     left.closest('label')!.hidden = target.closest('label')!.hidden = mode.value !== 'duel';
+    damage.closest('label')!.hidden = mode.value === 'duel';
     difficulty.closest('label')!.hidden = devils.closest('label')!.hidden = mode.value === 'duel';
     renderer.partnerCharacter = characters[skin2.selectedIndex];
     for (const link of nav.querySelectorAll('a')) {
@@ -209,7 +219,22 @@ async function boot() {
     }
   }
   updateLinks();
-  left.onchange = target.onchange = mode.onchange = skin2.onchange = difficulty.onchange = speed.onchange = devils.onchange = (event) => {
+  document.querySelector<HTMLInputElement>('#reset-rules')!.onclick = () => {
+    difficulty.value = '0';
+    speed.value = '1';
+    target.value = '10';
+    for (const flag of flags) flag.checked = true;
+    // ResetOptions also resets groups hidden in the current mode.
+    try {
+      localStorage.setItem(preferenceKey, JSON.stringify({
+        ...savedSelection(), difficulty: '0', devils: '1', damage: '1', target: '10',
+      }));
+    } catch { /* The current session still uses the reset values. */ }
+    speed.dispatchEvent(new Event('change'));
+  };
+  for (const field of [left, target, mode, skin2, difficulty, speed, ...flags])
+    field.onchange = applyRules;
+  function applyRules(event: Event) {
     mixer.play(564);
     const url = new URL(location.href);
     const lastRoom = Number(savedSelection()['room-' + mode.value]);
@@ -230,7 +255,7 @@ async function boot() {
       renderer.resetFloor(game.best);
       draw();
     }
-  };
+  }
   const choices = document.querySelector('#characters')!;
   for (const character of characters) {
     const label = document.createElement('label');
@@ -315,7 +340,7 @@ async function boot() {
         (e.code === 'Space' || e.code === 'Enter')) return;
     if (!running && e.target instanceof HTMLSelectElement &&
         !['KeyR', 'KeyP'].includes(e.code)) return;
-    if (!running && e.target === devils && e.code === 'Space') return;
+    if (!running && e.target instanceof HTMLInputElement && e.target.type === 'checkbox' && e.code === 'Space') return;
     if (!running && e.target instanceof HTMLInputElement &&
         (e.target.id === 'volume' || e.target.id === 'mute') &&
         (e.code.startsWith('Arrow') || e.code === 'Space')) return;

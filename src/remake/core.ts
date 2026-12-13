@@ -36,6 +36,8 @@ export type GameOptions = {
   difficulty?: number;
   speed?: 0.5 | 1 | 2;
   devils?: boolean;
+  collisions?: boolean;
+  damage?: boolean;
 };
 // Gameplay tuning in degrees, not values recovered from the Flash scripts.
 export const spreadDegrees = { 1: 2, 2: 4 } as const;
@@ -235,6 +237,8 @@ export class Game {
     return slot;
   }
   readonly rate: number;
+  readonly collisions: boolean;
+  readonly damage: boolean;
   readonly devilsEnabled: boolean;
   readonly difficulty: typeof difficulties[number];
   wave = 1;
@@ -268,6 +272,8 @@ export class Game {
   ) {
     this.target = options.duel ?? 0;
     this.rate = fps * (options.speed ?? 1);
+    this.collisions = options.collisions !== false;
+    this.damage = !!this.target || options.damage !== false;
     this.devilsEnabled = !this.target && options.devils !== false && !!room.devilSpawn?.length;
     this.difficulty = difficulties[options.difficulty ?? 0] ?? difficulties[0];
 
@@ -419,7 +425,8 @@ export class Game {
       let changed = false;
       const contacts =
         p === this.player && !this.partner ? this.enemies : [...this.team.map((s) => s.actor), ...this.enemies];
-      for (const z of contacts) {
+      // PlayerCollide skips Mapwho only on voluntary movement.
+      for (const z of impact || this.collisions ? contacts : []) {
         if (z === p || z.hp <= 0) continue;
         const dist = Math.hypot(x - z.x, y - z.y);
         const gap = p.radius + z.radius;
@@ -449,8 +456,9 @@ export class Game {
     fromX: number,
     fromY: number,
     damage: number,
-    melee = false,
+    source: 'shot' | 'blast' | 'fireball' | 'melee' = 'shot',
   ) {
+    if (!this.damage && actor.kind === 'player' && (source === 'shot' || source === 'blast')) return;
     if (actor.hp <= 0 || (actor.kind === 'player' &&
         this.team.some((s) => s.actor === actor && s.shield > 0))) return;
     actor.hp = Math.max(0, actor.hp - damage);
@@ -458,7 +466,7 @@ export class Game {
       dy = actor.y - fromY;
     const length = Math.hypot(dx, dy);
     const mass = actor.kind === 'devil' ? 5 : actor.kind === 'player' ? 2 : 1;
-    const strength = melee
+    const strength = source === 'melee'
       ? Math.max(damage / 5 / 32 / 2, 0.3)
       : Math.max(((damage / 5) * 2) / 32 / mass, 0.3);
     let ticks = 1;
@@ -705,7 +713,7 @@ export class Game {
       this.sounds.push(548);
       for (const actor of [...this.team.map((s) => s.actor), ...this.enemies]) {
         const d = Math.hypot(actor.x - x, actor.y - y);
-        if (d <= 2) this.hurt(actor, x, y, d <= 1 ? 100 : d <= 1.5 ? 75 : 50);
+        if (d <= 2) this.hurt(actor, x, y, d <= 1 ? 100 : d <= 1.5 ? 75 : 50, 'blast');
       }
       for (const [key, wall] of this.walls) {
         const d = Math.hypot(wall.x - x, wall.y - y);
@@ -841,7 +849,9 @@ export class Game {
       : this.wallDistance(startX, startY, dx, dy, range, remember);
     let distance = Math.min(range, wall);
     let hit: Actor | undefined;
-    for (const z of this.target ? this.team.map((s) => s.actor) : this.enemies) {
+    // Damage filtering happens after contact, including a protected teammate.
+    const targets = this.partner ? [p === this.player ? this.partner.actor : this.player, ...this.enemies] : this.enemies;
+    for (const z of targets) {
       if (z === p || z.hp <= 0) continue;
       const rx = z.x - startX,
         ry = z.y - startY;
@@ -966,7 +976,7 @@ export class Game {
             Math.hypot(a.x - x, a.y - y) <= a.radius + 0.25,
         );
         if (hits.length) {
-          for (const a of hits) this.hurt(a, ball.x, ball.y, 50);
+          for (const a of hits) this.hurt(a, ball.x, ball.y, 50, 'fireball');
           return false;
         }
         ball.x = x;
@@ -1007,7 +1017,7 @@ export class Game {
       if ((z.frame += Math.min(0.3 * speed * 25 * 1.5, 1)) >= 4) {
         const [u, v] = directions[z.dir];
         if (dx === u && dy === v) {
-          this.hurt(p, z.x, z.y, 50, true);
+          this.hurt(p, z.x, z.y, 50, 'melee');
           this.sounds.push(540);
         } else {
           this.damageWall(this.key(x + u, y + v), 50);

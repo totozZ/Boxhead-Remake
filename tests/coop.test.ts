@@ -22,7 +22,9 @@ it('uses the closest legal spawn and keeps both live players in view', () => {
 
 it('keeps inventories and cooldowns independent and awards a shared kill once', () => {
   const g = new Game(room, 12, 0, { coop: true, difficulty: 1 });
-  const z = new Actor(30.5, 25.5);
+  // Use parallel lanes so neither teammate intercepts the other shot.
+  g.partner.actor.y = 27.5;
+  const z = new Actor(30.5, 27.5);
   g.enemies.push(z);
   g.step({ ...idle, fire: true, weapon: 2 }, { ...idle, fire: true, weapon: 3 });
   expect(g.ammo).toBe(99);

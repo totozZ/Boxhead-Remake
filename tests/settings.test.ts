@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { Game, type Room } from '../src/remake/core';
+import { Actor, Game, type Room } from '../src/remake/core';
 
 const room: Room = {
   size: [40, 40], start: [20.5, 20.5], solids: [],
@@ -62,4 +62,30 @@ it('uses a valid standing clip when a newly spawned zombie cannot move', () => {
   g.step(idle);
   g.step(idle);
   expect(g.enemies[0].action).toBe('Zombie_Stand');
+});
+
+it('filters player shots and blasts but keeps hostile attacks and duel damage', () => {
+  for (const damage of [true, false]) {
+    const g = new Game({ ...room, partners: [[23.5, 20.5]] }, 12, 0, { coop: true, damage });
+    const z = new Actor(26.5, 20.5);
+    g.enemies.push(z);
+    g.step({ ...idle, fire: true, spread: false });
+    expect(g.partner.actor.hp < 200).toBe(damage);
+    expect(z.hp).toBe(100);
+    const b = new Game({ ...room, barrels: [[22.5, 20.5]] }, 12, 0, { damage });
+    b.step({ ...idle, fire: true, spread: false });
+    expect(b.player.hp < 200).toBe(damage);
+    g['hurt'](g.player, 22, 20, 50, 'fireball');
+    g['hurt'](g.player, 22, 20, 50, 'melee');
+    expect(g.player.hp).toBe(100);
+  }
+  expect(new Game({ ...room, partners: [[23.5, 20.5]] }, 12, 0, { duel: 5, damage: false }).damage).toBe(true);
+});
+
+it('disables actor contact without disabling wall contact', () => {
+  const g = new Game({ ...room, partners: [[23.5, 20.5]], solids: [[25, 20, 26, 21]] },
+    12, 0, { coop: true, collisions: false });
+  for (let i = 0; i < 40; i++) g.step({ ...idle, x: 1 });
+  expect(g.player.x).toBeGreaterThan(24);
+  expect(g.player.x).toBeLessThan(25);
 });

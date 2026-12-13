@@ -270,7 +270,7 @@
     #bindings { background: #161616; color: white; border: 1px solid #555; width: min(410px, 95vw); }
     #bindings::backdrop { background: #000b; }
     .key-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; gap: 6px; text-align: center; }
-    #bindings input, #edit-keys { background: #292929; color: white; border: 1px solid #666; padding: 7px; cursor: pointer; }
+    #bindings input, #edit-keys, #reset-rules { background: #292929; color: white; border: 1px solid #666; padding: 7px; cursor: pointer; }
     #bindings .waiting, #bindings #done-keys { background: #bc261c; }
     #bindings p { color: #ffbf46; }
   </style>
@@ -323,6 +323,9 @@
             <option value="2">快速 ×2</option>
           </select></label>
           <label><input id="devils" type="checkbox" checked />恶魔</label>
+          <label title="关闭后可穿过其他角色，墙体仍会阻挡"><input id="collisions" type="checkbox" checked />角色碰撞</label>
+          <label title="仅影响玩家受到的射击和爆炸，近战和火球仍有效"><input id="damage" type="checkbox" checked />射击与爆炸伤害</label>
+          <input type="button" id="reset-rules" value="恢复默认规则" />
         </div>
         <button hidden>开始游戏</button>
         <div class="options">
