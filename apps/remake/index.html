@@ -180,6 +180,15 @@
     #panel #characters label:has(:checked) { background: #351713; border-color: #ee392b; }
     #characters label:focus-within { outline: 2px solid white; }
     .replay #characters, .replay nav, nav:empty { display: none; }
+    #rules[hidden] { display: none; }
+    #rules select {
+      background: #242424;
+      color: white;
+      font: inherit;
+      border: 1px solid #666;
+      padding: 3px;
+    }
+    #rules label { padding: 4px 8px; }
     #volume { width: clamp(65px, 12vw, 120px); }
     #volume-value { min-width: 4ch; font-variant-numeric: tabular-nums; }
     #panel { overflow: auto; align-content: safe center; }
@@ -218,6 +227,15 @@
         <div id="summary"></div>
         <nav aria-label="选择地图并新开一局"></nav>
         <div id="characters" role="radiogroup" aria-label="选择角色"></div>
+        <div id="rules" class="options" hidden>
+          <label>难度<select id="difficulty"></select></label>
+          <label>速度<select id="speed">
+            <option value="0.5">慢速 ×0.5</option>
+            <option value="1" selected>正常 ×1</option>
+            <option value="2">快速 ×2</option>
+          </select></label>
+          <label><input id="devils" type="checkbox" checked />恶魔</label>
+        </div>
         <button hidden>开始游戏</button>
         <div class="options">
           <label><input type="checkbox" id="equal-speed" />八方向等速</label>

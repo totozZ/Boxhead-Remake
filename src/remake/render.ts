@@ -166,7 +166,7 @@ export function flashPosition(clips: Xsi['clips'], shot: Shot): Pair {
 export class ScoreEffects {
   flights: { x: number; y: number; dx: number; dy: number; points: number }[] = [];
   messages: { text: string; age: number; y: number; move: number }[] = [];
-  private best = 1;
+  constructor(private best = 1) {}
 
   step(game: Game, camera: { x: number; y: number }) {
     for (const award of game.awards) {
@@ -191,7 +191,7 @@ export class ScoreEffects {
     for (const m of this.messages) {
       m.y -= m.move * 0.25;
       m.move *= 0.75;
-      m.age++;
+      m.age += 25 / game.rate;
     }
     if (this.messages.length) this.messages = this.messages.filter((m) => m.age < 75);
   }
@@ -244,13 +244,14 @@ export class Renderer {
   constructor(
     private c: Context,
     private assets: Assets,
+    initialBest = 1,
   ) {
     const { room } = assets;
     this.floor = surface(room.size[0] * 32, room.size[1] * 32);
-    this.resetFloor();
+    this.resetFloor(initialBest);
   }
-  resetFloor() {
-    this.effects = new ScoreEffects();
+  resetFloor(initialBest = 1) {
+    this.effects = new ScoreEffects(initialBest);
     const { room, images } = this.assets;
     const f = this.floor;
     f.clearRect(0, 0, f.canvas.width, f.canvas.height);
@@ -404,7 +405,7 @@ export class Renderer {
     const layers = [...enemies, p].map((a) => ({
       depth: a.hp <= 0 ? -1 : a.y * 32,
       draw: () => {
-        if (a !== p) c.globalAlpha = a.opacity;
+        if (a !== p) c.globalAlpha = a.opacity(game.rate);
         c.drawImage(
           this.sprite(
             a,

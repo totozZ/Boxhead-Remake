@@ -1,0 +1,36 @@
+"""Exercise round settings with the local Vite server running."""
+from playwright.sync_api import sync_playwright, expect
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch()
+    page = browser.new_page(viewport={"width": 900, "height": 680})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(error.stack))
+    page.goto("http://127.0.0.1:5174/")
+    difficulty = page.locator("#difficulty")
+    speed = page.locator("#speed")
+    devils = page.locator("#devils")
+    difficulty.select_option("3")
+    expect(page.locator("#multiple")).to_have_text("×50")
+    expect(page.locator("#kills")).to_have_text("0 / 189")
+    speed.select_option("2")
+    devils.uncheck()
+    expect(page.locator("#kills")).to_have_text("0 / 180")
+    page.locator("nav a").first.click()
+    expect(difficulty).to_have_value("3")
+    expect(speed).to_have_value("2")
+    expect(devils).not_to_be_checked()
+    page.locator("button").click()
+    page.wait_for_timeout(850)
+    page.keyboard.press("p")
+    expect(page.locator("strong")).to_have_text("PAUSED")
+    expect(difficulty).to_be_hidden()
+    expect(page.locator("output")).to_contain_text("WAVE 35")
+    page.keyboard.press("r")
+    expect(page.locator("#kills")).to_have_text("0 / 180")
+    page.goto("http://127.0.0.1:5174/?replay=878&difficulty=3&speed=2&devils=0")
+    expect(page.locator("#score")).to_have_text("000000000900")
+    expect(page.locator("output")).to_contain_text("WAVE 01")
+    assert not errors, errors
+    print("Round settings, navigation, pause, restart and fixed replay passed")
+    browser.close()

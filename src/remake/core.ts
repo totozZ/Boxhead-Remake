@@ -21,6 +21,17 @@ export type Input = {
   weapon?: 1 | 2;
 };
 export const fps = 25;
+export const difficulties = [
+  { label: '新手', wave: 1, multiplier: 1 },
+  { label: '进阶', wave: 10, multiplier: 10 },
+  { label: '专家', wave: 20, multiplier: 30 },
+  { label: '噩梦', wave: 35, multiplier: 50 },
+] as const;
+export type GameOptions = {
+  difficulty?: number;
+  speed?: 0.5 | 1 | 2;
+  devils?: boolean;
+};
 // Gameplay tuning in degrees, not values recovered from the Flash scripts.
 export const spreadDegrees = { 1: 2, 2: 4 } as const;
 const directions = [
@@ -97,11 +108,12 @@ export class Actor {
     public y: number,
     readonly kind: 'player' | 'zombie' | 'devil' = 'zombie',
   ) {
+    if (kind === 'zombie') this.action = 'Zombie_Stand';
     this.hp = kind === 'devil' ? 1000 : kind === 'player' ? 200 : 100;
   }
-  get opacity() {
+  opacity(rate = fps) {
     return this.action === 'Dead'
-      ? Math.max(0, Math.min(1, this.corpseTicks / fps))
+      ? Math.max(0, Math.min(1, this.corpseTicks / rate))
       : 1;
   }
   animate(action: string, rate: number) {
@@ -112,9 +124,9 @@ export class Actor {
 }
 
 type Pickup = { x: number; y: number; available: number; expires?: number };
-function comboTicks(index: number) {
+function comboTicks(index: number, rate: number) {
   return (
-    ((101 - Math.min(index, 100)) ** 2.5 / 100000.00000000003) * (fps * 3 - 3) +
+    ((101 - Math.min(index, 100)) ** 2.5 / 100000.00000000003) * (rate * 3 - 3) +
     3
   );
 }
@@ -159,11 +171,14 @@ export class Game {
   best = 1;
   private decay = 0;
   get comboRatio() {
-    return this.multiplier <= 1 ? 0 : Math.max(0, this.decay / comboTicks(this.multiplier));
+    return this.multiplier <= 1 ? 0 : Math.max(0, this.decay / comboTicks(this.multiplier, this.rate));
   }
   readonly awards: { x: number; y: number; points: number }[] = [];
   weapon: 1 | 2 = 1;
   ammo = 100;
+  readonly rate: number;
+  readonly devilsEnabled: boolean;
+  readonly difficulty: typeof difficulties[number];
   wave = 1;
   rules = waveRules(this.wave);
   fireballs: Fireball[] = [];
@@ -204,7 +219,13 @@ export class Game {
     readonly room: Room,
     private seed = 12,
     private spreadSeed = seed ^ 0x9e3779b9,
+    options: GameOptions = {},
   ) {
+    this.rate = fps * (options.speed ?? 1);
+    this.devilsEnabled = options.devils !== false && !!room.devilSpawn?.length;
+    this.difficulty = difficulties[options.difficulty ?? 0] ?? difficulties[0];
+    this.setMultiplier(this.difficulty.multiplier);
+    this.beginWave(this.difficulty.wave);
     this.effectSeed = seed ^ 0x6a09e667;
     this.rewardSeed = seed;
     this.wallSoundSeed = seed;
@@ -254,18 +275,23 @@ export class Game {
   get result() {
     return this.player.hp <= 0 ? 'GAME OVER' : '';
   }
+  private beginWave(wave: number) {
+    this.wave = wave;
+    // CUpgrades builds its spawn tables before State_InitWorld changes FPS.
+    this.rules = waveRules(wave);
+    this.devils = devilRules(this.devilsEnabled ? wave : 1);
+    this.devilTimer = this.devils.spawnDelay;
+    this.devilRemaining = this.devils.total;
+    this.waveKills = 0;
+    this.remaining = this.rules.total;
+    this.spawnTimer = this.rules.spawnDelay;
+  }
   private updateWave() {
     // Keep corpses until the death animation and fade have completed.
     if (this.enemies.some((z) => z.corpseTicks < 0))
       this.enemies = this.enemies.filter((z) => z.corpseTicks >= 0);
     if (!this.remaining && !this.devilRemaining && !this.enemies.length) {
-      this.rules = waveRules(++this.wave);
-      if (this.room.devilSpawn?.length) this.devils = devilRules(this.wave);
-      this.devilTimer = this.devils.spawnDelay;
-      this.devilRemaining = this.devils.total;
-      this.waveKills = 0;
-      this.remaining = this.rules.total;
-      this.spawnTimer = this.rules.spawnDelay;
+      this.beginWave(this.wave + 1);
       return;
     }
     const activeDevils = this.enemies.filter(
@@ -478,9 +504,9 @@ export class Game {
     }
   }
   private setMultiplier(value: number) {
-    this.multiplier = Math.max(1, value);
+    this.multiplier = Math.max(1, Math.min(999, value));
     this.best = Math.max(this.best, this.multiplier);
-    this.decay = comboTicks(this.multiplier);
+    this.decay = comboTicks(this.multiplier, this.rate);
   }
   private recordKill(z: Actor) {
     // One quiet vocalization on death, never on a nonlethal hit.
@@ -493,13 +519,13 @@ export class Game {
     const points = (devil ? 1000 : 100) * this.multiplier;
     this.score += points;
     this.awards.push({ x: z.x, y: z.y, points });
-    if (!devil) this.multikillTimer = comboTicks(++this.multikill) / 6;
+    if (!devil) this.multikillTimer = comboTicks(++this.multikill, this.rate) / 6;
     if ((devil || this.multikill % 5 === 0) && !this.wall(z.x, z.y)) {
       this.pickups.push({
         x: Math.floor(z.x) + 0.5,
         y: Math.floor(z.y) + 0.5,
         available: this.ticks + 1,
-        expires: this.ticks + 1 + 10 * fps,
+        expires: this.ticks + 1 + 10 * this.rate,
       });
     }
   }
@@ -520,14 +546,14 @@ export class Game {
     } else {
       this.pickupMessage = '尚无可补给的武器';
     }
-    this.messageUntil = this.ticks + fps * 2;
+    this.messageUntil = this.ticks + this.rate * 2;
     this.sounds.push(551);
   }
   pickupOpacity(item: Pickup) {
     if (item.available > this.ticks) return 0;
     return item.expires === undefined
       ? 1
-      : Math.max(0, Math.min(1, (item.expires - this.ticks) / fps));
+      : Math.max(0, Math.min(1, (item.expires - this.ticks) / this.rate));
   }
   private updatePickups() {
     if (this.ticks >= this.messageUntil) this.pickupMessage = '';
@@ -542,7 +568,7 @@ export class Game {
         continue;
       this.collect();
       if (item.expires !== undefined) this.pickups.splice(i, 1);
-      else item.available = this.ticks + 30 * fps + 2;
+      else item.available = this.ticks + 30 * this.rate + 2;
     }
   }
   private damageWall(id: number, damage: number) {
@@ -832,7 +858,7 @@ export class Game {
       if (z.action === 'Dying') this.splat(z);
       if (z.action === 'Dying' && (z.frame += 0.34) >= 5) {
         z.animate('Dead', 0);
-        z.corpseTicks = fps * 2;
+        z.corpseTicks = this.rate * 2;
         this.sounds.push(539);
       }
       return;
@@ -847,7 +873,7 @@ export class Game {
       dy = Math.floor(p.y) - y;
     if (devil && this.devilAttack(z, speed)) return;
     if (z.action === 'Zombie_Attack') {
-      if ((z.frame += 0.3 * speed * 25 * 1.5) >= 4) {
+      if ((z.frame += Math.min(0.3 * speed * 25 * 1.5, 1)) >= 4) {
         const [u, v] = directions[z.dir];
         if (dx === u && dy === v) {
           this.hurt(p, z.x, z.y, 50, true);
@@ -963,7 +989,7 @@ export class Game {
     if (!this.advanceImpact(p)) {
       if (p.wait > 0) p.wait--;
       else {
-        p.hp = Math.min(200, p.hp + 200 / (fps * 30));
+        p.hp = Math.min(200, p.hp + 200 / (this.rate * 30));
         if (x || y) p.dir = direction(x, y);
         const oldX = p.x,
           oldY = p.y;

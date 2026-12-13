@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { bindAudio, SoundMixer } from './audio';
-import { Actor, Game, fps } from './core';
+import { Actor, Game, difficulties, type GameOptions } from './core';
 import { characters, load, Renderer, upgrades } from './render';
 
 const panel = document.querySelector<HTMLElement>('#panel')!;
@@ -44,8 +44,38 @@ async function boot() {
   const name = levels.get(number)!;
   document.title = 'Boxhead Remake · ' + name;
   canvas.setAttribute('aria-label', name + ' 游戏场景');
-  document.querySelector('header b')!.textContent =
-    number + ' / ' + name.toUpperCase() + ' · 僵尸与恶魔';
+  const rules = document.querySelector<HTMLElement>('#rules')!;
+  const difficulty = document.querySelector<HTMLSelectElement>('#difficulty')!;
+  const speed = document.querySelector<HTMLSelectElement>('#speed')!;
+  const devils = document.querySelector<HTMLInputElement>('#devils')!;
+  const params = new URLSearchParams(location.search);
+  const replay = import.meta.env.DEV && number === 12 && Number(params.get('replay')) > 0;
+  difficulties.forEach(({ label, wave }, index) => {
+    difficulty.add(new Option(label + ' · 第 ' + wave + ' 波', String(index)));
+  });
+  if (!replay) {
+    for (const select of [difficulty, speed]) {
+      const value = params.get(select.id);
+      if (value && Array.from(select.options).some((o) => o.value === value))
+        select.value = value;
+    }
+    devils.checked = params.get('devils') !== '0';
+  }
+  function settings(): GameOptions {
+    return {
+      difficulty: difficulty.selectedIndex,
+      speed: speed.value === '2' ? 2 : speed.value === '0.5' ? 0.5 : 1,
+      devils: devils.checked,
+    };
+  }
+  function setRules(url: URL) {
+    for (const select of [difficulty, speed]) {
+      if (select.value === (select === speed ? '1' : '0')) url.searchParams.delete(select.id);
+      else url.searchParams.set(select.id, select.value);
+    }
+    if (devils.checked) url.searchParams.delete('devils');
+    else url.searchParams.set('devils', '0');
+  }
   const assets = await load(number);
   const mixer = new SoundMixer(assets.audio, () => {
     status.title = '音频播放被阻止';
@@ -61,20 +91,33 @@ async function boot() {
     if (id === number) link.setAttribute('aria-current', 'page');
     nav.append(link);
   }
-  const renderer = new Renderer(canvas.getContext('2d')!, assets);
   const newGame = () =>
-    new Game(assets.room, 12, crypto.getRandomValues(new Uint32Array(1))[0]);
+    new Game(assets.room, 12, crypto.getRandomValues(new Uint32Array(1))[0], settings());
   let game = newGame();
+  const renderer = new Renderer(canvas.getContext('2d')!, assets, game.best);
   const selected = new URLSearchParams(location.search).get('character');
   renderer.character = characters.find((name) => name === selected) ?? 'Swat';
   function updateLinks() {
     for (const link of nav.querySelectorAll('a')) {
       const url = new URL(link.href);
       url.searchParams.set('character', renderer.character);
+      setRules(url);
       link.href = url.href;
     }
   }
   updateLinks();
+  difficulty.onchange = speed.onchange = devils.onchange = () => {
+    mixer.play(564);
+    const url = new URL(location.href);
+    setRules(url);
+    history.replaceState(null, '', url);
+    updateLinks();
+    if (!game.ticks) {
+      game = newGame();
+      renderer.resetFloor(game.best);
+      draw();
+    }
+  };
   const choices = document.querySelector('#characters')!;
   const portraitActor = new Actor(0, 0, 'player');
   portraitActor.dir = 1;
@@ -116,11 +159,12 @@ async function boot() {
     if (label === 'GAME OVER') mixer.play(563);
     clear();
     panel.classList.toggle('replay', !label && game.ticks > 0);
+    rules.hidden = !!game.ticks && !game.result;
     panel.hidden = false;
     title.textContent = label;
     summary.textContent = label && game.ticks
       ? '得分 ' + game.score + '　最高 ×' + game.best + '　击杀 ' + game.kills +
-        '\n第 ' + game.wave + ' 波　生存 ' + (game.ticks / fps).toFixed(1) + ' 秒'
+        '\n第 ' + game.wave + ' 波　生存 ' + (game.ticks / game.rate).toFixed(1) + ' 秒'
       : '';
     button.hidden = false;
     button.textContent = action;
@@ -129,7 +173,7 @@ async function boot() {
     if (reset || game.result) {
       mixer.stop();
       game = newGame();
-      renderer.resetFloor();
+      renderer.resetFloor(game.best);
       draw();
     }
     mixer.play(564);
@@ -144,6 +188,9 @@ async function boot() {
   };
   window.onkeyup = (e) => keys.delete(e.code);
   window.onkeydown = (e) => {
+    if (!running && e.target instanceof HTMLSelectElement &&
+        !['KeyR', 'KeyP'].includes(e.code)) return;
+    if (!running && e.target === devils && e.code === 'Space') return;
     if (!running && e.target instanceof HTMLInputElement &&
         (e.target.id === 'volume' || e.target.id === 'mute') &&
         (e.code.startsWith('Arrow') || e.code === 'Space')) return;
@@ -187,6 +234,9 @@ async function boot() {
     keys.has(a) || keys.has(b) || pressed.has(a) || pressed.has(b);
   function draw() {
     renderer.draw(game);
+    document.querySelector('header b')!.textContent =
+      number + ' / ' + name.toUpperCase() + ' · ' + game.difficulty.label +
+      ' ×' + game.rate / 25 + (game.devilsEnabled ? ' · 恶魔开启' : ' · 恶魔关闭');
     hp.style.width = game.player.hp / 2 + '%';
     document.querySelector('#gun')!.textContent =
       game.weapon === 2
@@ -207,7 +257,7 @@ async function boot() {
       '  ·  ' +
       (game.waveKills === game.waveTotal ? '清场' : '累计 ' + game.kills) +
       '  ·  ' +
-      (game.ticks / fps).toFixed(1) +
+      (game.ticks / game.rate).toFixed(1) +
       ' s' +
       (game.pickupMessage ? '  ·  ' + game.pickupMessage : '');
   }
@@ -217,9 +267,9 @@ async function boot() {
       if (game.ticks === 0) ending = 0;
       elapsed += Math.max(0, Math.min(200, now - previous));
       previous = now;
-      if (elapsed >= 1000 / fps) {
-        while (elapsed >= 1000 / fps) {
-          elapsed -= 1000 / fps;
+      if (elapsed >= 1000 / game.rate) {
+        while (elapsed >= 1000 / game.rate) {
+          elapsed -= 1000 / game.rate;
           game.step({
             x: down('ArrowLeft', 'KeyA') ? -1 : +down('ArrowRight', 'KeyD'),
             y: down('ArrowUp', 'KeyW') ? -1 : +down('ArrowDown', 'KeyS'),
