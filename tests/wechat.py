@@ -233,6 +233,7 @@ with sync_playwright() as pw:
             page.evaluate("window.labels={};peer.stall=true")
             page.wait_for_function("Object.keys(labels).some(s=>s.includes('画面同步中断'))",timeout=6000)
             page.wait_for_function("'准备继续' in labels")
+            assert page.evaluate("sceneCanvas.toDataURL()") == web.locator("canvas").first.evaluate("c=>c.toDataURL()")
             web.locator("button").click()
             page.evaluate("tap('准备继续')")
             page.wait_for_function("'射击' in labels")

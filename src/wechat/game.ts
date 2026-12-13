@@ -350,7 +350,7 @@ function connect(value: string, resumeKey = '') {
     },
     state(state) {
       applySnapshot(game,state);
-      renderer.stamp(game);
+      renderer.stamp(game, state.floorHistory);
       if (!visible) return;
       if (running) meter.draw(game.ticks,drawScene);
       else drawScene();

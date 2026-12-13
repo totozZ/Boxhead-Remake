@@ -1,3 +1,4 @@
+import { recordFloor, type FloorMarks } from '../src/remake/snapshot';
 import { afterEach, expect, it, vi } from 'vitest';
 import { deflateSync, strToU8 } from 'fflate';
 import { session, type RoomSocket } from '../src/remake/session';
@@ -255,6 +256,53 @@ it('fences old rounds, repeated checkpoints and callbacks from replaced sockets'
   vi.advanceTimersByTime(1100);
   expect(sockets).toHaveLength(2);
   message({type:'state',epoch:2,frame:1,state:snap});
+  expect(state).toHaveBeenCalledTimes(2);
+  client.leave();
+});
+
+it('recovers missed starts and fences delayed lobby and start packets', () => {
+  const { message, state, lobby, client } = setup();
+  const checkpoint = {ticks:3,enemies:[],sounds:[1]};
+  const paused = {type:'lobby',epoch:3,frame:3,seats:['waiting','waiting'],checkpoint};
+  message(paused);
+  message(paused);
+  message({...paused,epoch:4,frame:0});
+  expect(state).toHaveBeenCalledTimes(2);
+  expect(state).toHaveBeenLastCalledWith({...checkpoint,sounds:[]});
+  message({type:'start',epoch:5,ticks:3});
+  message({...paused,epoch:4});
+  message({type:'state',epoch:5,frame:2,state:checkpoint});
+  message({...paused,epoch:5,frame:1});
+  message({type:'start',epoch:5,ticks:3});
+  message({type:'state',epoch:5,frame:2,state:checkpoint});
+  expect(lobby).toHaveBeenCalledTimes(3);
+  expect(state).toHaveBeenCalledTimes(3);
+  client.leave();
+});
+
+it('retains only recent floor changes and snapshots mutable blast frames', () => {
+  const history: FloorMarks[] = [];
+  const marks: FloorMarks = { rubble: [], splats: [], blasts: [{x:1,y:2,frame:0}] };
+  recordFloor(history, marks);
+  marks.blasts[0].frame++;
+  recordFloor(history, marks);
+  expect(history).toHaveLength(1);
+  expect(history[0].blasts[0].frame).toBe(0);
+  for (let i=0;i<257;i++) {
+    marks.rubble[0] = [i,0];
+    recordFloor(history, marks);
+  }
+  expect(history).toHaveLength(256);
+  expect(history[0].rubble).toEqual([[1,0]]);
+});
+
+it('rebuilds a paused floor once even if the last live frame arrived', () => {
+  const {message, state, client} = setup();
+  const checkpoint = {ticks:1,enemies:[],sounds:[],floorHistory:[]};
+  message({type:'state',epoch:1,frame:1,state:checkpoint});
+  const pause = {type:'lobby',epoch:1,frame:1,seats:['waiting','waiting'],checkpoint};
+  message(pause);
+  message(pause);
   expect(state).toHaveBeenCalledTimes(2);
   client.leave();
 });

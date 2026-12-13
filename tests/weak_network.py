@@ -23,6 +23,10 @@ with sync_playwright() as pw:
             if(this.stall && typeof e.data!=='string') return;
             const m=typeof e.data==='string' ? JSON.parse(e.data) :
               {type:'state',frame:new DataView(e.data).getUint32(0)};
+            if(this.missStart && m.type==='start') {
+              setTimeout(()=>this.close(),400);
+              return;
+            }
             if(m.type==='state' && m.frame%4===0) return;
             setTimeout(()=>fn(e),120);
             if(m.type==='state' && m.frame%7===0) setTimeout(()=>fn(e),215);
@@ -87,6 +91,15 @@ with sync_playwright() as pw:
     start()
     expect(b.locator('#netinfo')).to_contain_text('重连 1')
     expect(b.locator('#gun2')).to_have_text('P2 UZI 100')
+    b.evaluate('peer.missStart=true')
+    a.keyboard.press('p')
+    expect(b.locator('button')).to_have_text('准备继续')
+    a.locator('button').click()
+    b.locator('button').click()
+    expect(a.locator('#panel')).to_be_hidden()
+    expect(a.locator('#summary')).to_contain_text('等待断线重连')
+    expect(b.locator('button')).to_have_text('准备继续')
+    assert a.locator('canvas').first.evaluate('c=>c.toDataURL()') == b.locator('canvas').first.evaluate('c=>c.toDataURL()')
     assert not errors, errors
     browser.close()
     print('Delayed inputs, gaps, duplicate frames, reconnect and idle traffic passed')

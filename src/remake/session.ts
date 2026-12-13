@@ -113,13 +113,15 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         code = m.code;
         hooks.seat(code, index, key);
       } else if (m.type === 'lobby') {
+        if (m.epoch < Math.max(epoch, lobbyEpoch) || (m.epoch === epoch && m.frame < frame)) return;
         active = false;
         if (Array.isArray(m.characters) && m.characters.length > index && m.characters.length <= 2 &&
             m.characters.every(isCharacter)) hooks.roster?.(m.characters, m.canChoose === true);
-        // A freshly loaded page has no start event for the paused round.
-        const restoring = epoch === 0 && m.epoch > 0;
-        if (m.checkpoint && (restoring || (m.epoch === epoch && m.frame > frame))) {
-          if (!restoring) gaps += m.frame - frame - 1;
+        // A reconnect can miss start even if this client played the previous epoch.
+        const restoring = m.epoch > epoch;
+        const rebuild = m.checkpoint?.floorHistory && lobbyEpoch !== m.epoch;
+        if (m.checkpoint && (restoring || rebuild || m.frame > frame)) {
+          if (!restoring && m.frame > frame) gaps += m.frame - frame - 1;
           epoch = m.epoch;
           frame = m.frame;
           last = m.checkpoint.ticks;
@@ -140,6 +142,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
           offline || (ready && other === 'ready') ? '' : ready ? '取消准备' :
             m.finished ? '再来一局' : m.ticks ? '准备继续' : '准备');
       } else if (m.type === 'start') {
+        if (m.epoch <= Math.max(epoch, lobbyEpoch)) return;
         pausing = false;
         offlineTitle = '';
         waiting = false;

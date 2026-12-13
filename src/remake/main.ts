@@ -634,7 +634,7 @@ async function boot() {
       },
       state(state) {
         applySnapshot(game, state);
-        renderer.stamp(game);
+        renderer.stamp(game, state.floorHistory);
         if (running && !document.hidden) drawScene();
         else draw();
         if (running && !document.hidden) for (const id of game.sounds) mixer.play(id);

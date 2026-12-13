@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Game, type Input, type Room as MapData } from '../src/remake/core';
-import { snapshot } from '../src/remake/snapshot';
+import { snapshot, recordFloor, type FloorMarks } from '../src/remake/snapshot';
 import { isCharacter, type Character } from '../src/remake/characters';
 
 const idle = (): Input => ({ x: 0, y: 0, fire: false });
@@ -23,7 +23,7 @@ type Seat = {
   compressed?: boolean;
   key: string; socket?: WebSocket; ready: boolean; input: Input; last: number; lastInput: number; sequence: number; stale: number;
 };
-type Room = { code: string; seats: Seat[]; game?: Game; finished: boolean; ending: number; epoch: number; frame: number };
+type Room = { code: string; seats: Seat[]; game?: Game; finished: boolean; ending: number; floor: FloorMarks[]; epoch: number; frame: number };
 const send = (ws: WebSocket | undefined, data: unknown) => {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
 };
@@ -53,7 +53,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
   }
   function lobby(r: Room) {
     // Include the final frame even when the normal stream skipped a busy socket.
-    const checkpoint = r.game?.ticks ? snapshot(r.game) : undefined;
+    const checkpoint = r.game ? { ...snapshot(r.game), floorHistory: r.floor } : undefined;
     const seconds = remaining(r);
     for (const s of r.seats) {
       s.input = idle();
@@ -78,7 +78,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
           if (m.key) return ws.close(4000, 'invalid');
           if (rooms.size >= 64) return ws.close(4000, 'busy');
           do { code = m.code + randomInt(100000, 1000000); } while (rooms.has(code));
-          rooms.set(code, { code, seats: [], finished: false, ending: 0, epoch: 0, frame: 0 });
+          rooms.set(code, { code, seats: [], finished: false, ending: 0, floor: [], epoch: 0, frame: 0 });
         }
         const r = rooms.get(code);
         if (!r) return ws.close(4000, 'missing');
@@ -143,6 +143,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
             room.game = new Game(loadMap(id), randomInt(0x7fffffff), randomInt(0x7fffffff),
               { coop: true, difficulty: Number(room.code[2]) });
           } catch { return closeRoom(room, 'map'); }
+          room.floor.length = 0;
           room.finished = false;
           room.ending = 0;
         }
@@ -194,6 +195,8 @@ export function attachRooms(server: Server, loadMap = localMap) {
       // A suspended phone can stop delivering input before its socket times out.
       for (const s of r.seats) if (now - s.lastInput > 500) s.input = idle();
       const before = measure ? performance.now() : 0;
+      // Current marks are already included in the checkpoint.
+      recordFloor(r.floor, g);
       g.step(r.seats[0].input, r.seats[1].input);
       if (measure) {
         logicMs += performance.now() - before;

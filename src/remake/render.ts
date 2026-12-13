@@ -286,8 +286,15 @@ export class Renderer {
       f.restore();
     }
   }
-  stamp(game: Game) {
+  stamp(game: Game, history?: import('./snapshot').FloorMarks[]) {
+    if (history) {
+      this.resetFloor(game.best);
+      for (const marks of history) this.paintMarks(marks);
+    }
     this.effects.step(game, this.camera(game));
+    this.paintMarks(game);
+  }
+  private paintMarks(game: import('./snapshot').FloorMarks) {
     const f = this.floor;
     for (const [x, y] of game.rubble)
       f.drawImage(this.assets.images[614], x * 32 - 61, y * 32 - 61);
