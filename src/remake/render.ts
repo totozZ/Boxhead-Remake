@@ -56,7 +56,6 @@ export async function load(number = 12) {
     Object.entries(manifest.files).map(async ([id, file]) => {
       if (file.endsWith('.wav')) {
         const sound = new Audio(path + file);
-        if (+id >= 542 && +id <= 545) sound.volume = 0.8;
         audio[+id] = sound;
         return;
       }
@@ -84,7 +83,7 @@ export async function load(number = 12) {
     !xsi.splats ||
     !images[645] ||
     !audio[551] ||
-    [542, 543, 544, 545].some((id) => !audio[id]) ||
+    [542, 543, 544, 545, 554, 555, 563, 564].some((id) => !audio[id]) ||
     !room.pickupOrigin ||
     !room.origins ||
     !xsi.flash ||

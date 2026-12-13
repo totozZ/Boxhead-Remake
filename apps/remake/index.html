@@ -180,6 +180,9 @@
     #panel #characters label:has(:checked) { background: #351713; border-color: #ee392b; }
     #characters label:focus-within { outline: 2px solid white; }
     .replay #characters, .replay nav, nav:empty { display: none; }
+    #volume { width: clamp(65px, 12vw, 120px); }
+    #volume-value { min-width: 4ch; font-variant-numeric: tabular-nums; }
+    #panel { overflow: auto; align-content: safe center; }
     #panel input {
       accent-color: #ee392b;
     }
@@ -219,6 +222,8 @@
         <div class="options">
           <label><input type="checkbox" id="equal-speed" />八方向等速</label>
           <label><input type="checkbox" id="spread" checked />随机散射</label>
+          <label>音效<input type="range" id="volume" min="0" max="100" value="100" /><b id="volume-value">100%</b></label>
+          <label><input type="checkbox" id="mute" />静音</label>
         </div>
       </div>
     </section>

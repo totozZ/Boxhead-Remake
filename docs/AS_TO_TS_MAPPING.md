@@ -9,6 +9,7 @@
 |CThing_Object_Barrel、CThing_Effect_Explosion、CThing_Affect_Explosion|Game.detonate、Renderer.stamp|默认伤害分档与范围来自脚本，整格阻挡和同帧连锁为近似|
 |CThing_Object_Wall|Game.damageWall、advanceWalls、routes|伤害分帧与淡出已接，隔断时破墙寻路为近似，未接烟尘|
 |World/CHud、CUpgrades.mMultiplierTickRatio|Game.awards、comboRatio、ScoreEffects、main.ts|12 位分数、飞分、升级通知。改用逻辑帧计时，结算布局独立实现|
+|CSound、CScreen_Debrief、CScreen_SelectWorld|audio.ts、main.ts|音效混音、菜单选择和结算。点击统一用 564，未接空间衰减或音乐|
 |World/Init、Map/CMap_Cell|tools/extraction/extract.py、Game.wall|已接 18 张单人图与两类敌人。未接第二玩家，13 图南边界待对照|
 |Thing/Creature/CThing_Creature_Player|Game.step、move、mapFree|每轴 0.16、200 HP、回血已接入。整体移动优先，X、Y 回退与三轮推开，枚举顺序待对照|
 |Thing/Weapon、Shot、Affect|Game.fire|手枪与 UZI，闪光使用发射帧的 XSI 定位和双层贴图，按动画定位出射，格线遍历与圆形相交。原脚本 CThing_Shot_Bullet 在 Collide_Line 后才应用随机位移。本版可选在判定前按发随机偏角，击退采用平面近似|

@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { bindAudio, SoundMixer } from './audio';
 import { Actor, Game, fps } from './core';
 import { characters, load, Renderer, upgrades } from './render';
 
@@ -46,6 +47,11 @@ async function boot() {
   document.querySelector('header b')!.textContent =
     number + ' / ' + name.toUpperCase() + ' · 僵尸与恶魔';
   const assets = await load(number);
+  const mixer = new SoundMixer(assets.audio, () => {
+    status.title = '音频播放被阻止';
+  });
+  bindAudio(mixer);
+  equalSpeed.onchange = spread.onchange = () => mixer.play(564);
   const nav = document.querySelector('nav')!;
   for (const [id, label] of levels) {
     const link = document.createElement('a');
@@ -80,6 +86,7 @@ async function boot() {
     radio.value = character;
     radio.checked = renderer.character === character;
     radio.onchange = () => {
+      mixer.play(564);
       renderer.character = character;
       const url = new URL(location.href);
       url.searchParams.set('character', character);
@@ -105,6 +112,8 @@ async function boot() {
   }
   function show(label: string, action: string) {
     running = false;
+    mixer.stop();
+    if (label === 'GAME OVER') mixer.play(563);
     clear();
     panel.classList.toggle('replay', !label && game.ticks > 0);
     panel.hidden = false;
@@ -118,11 +127,12 @@ async function boot() {
   }
   function start(reset = false) {
     if (reset || game.result) {
-      lastVoice?.pause();
+      mixer.stop();
       game = newGame();
       renderer.resetFloor();
       draw();
     }
+    mixer.play(564);
     previous = performance.now();
     elapsed = 0;
     running = true;
@@ -134,6 +144,9 @@ async function boot() {
   };
   window.onkeyup = (e) => keys.delete(e.code);
   window.onkeydown = (e) => {
+    if (!running && e.target instanceof HTMLInputElement &&
+        (e.target.id === 'volume' || e.target.id === 'mute') &&
+        (e.code.startsWith('Arrow') || e.code === 'Space')) return;
     if (!running && e.target instanceof HTMLInputElement &&
         e.target.name === 'character' && (e.code.startsWith('Arrow') || e.code === 'Space'))
       return;
@@ -198,7 +211,6 @@ async function boot() {
       ' s' +
       (game.pickupMessage ? '  ·  ' + game.pickupMessage : '');
   }
-  let lastVoice: HTMLAudioElement | undefined;
   let ending = 0;
   function frame(now: number) {
     if (running) {
@@ -222,18 +234,7 @@ async function boot() {
           pressed.clear();
           if (game.result) ending++;
           fire = false;
-          for (const id of game.sounds) {
-            const sound = assets.audio[id];
-            // Long enemy samples share one channel during rapid kills.
-            if (id >= 542 && id <= 545) {
-              lastVoice?.pause();
-              lastVoice = sound;
-            }
-            sound.currentTime = 0;
-            sound.play().catch(() => {
-              status.title = '音频播放被阻止';
-            });
-          }
+          for (const id of game.sounds) mixer.play(id);
         }
         draw();
         if (ending >= 16) show(game.result, '重新开始');

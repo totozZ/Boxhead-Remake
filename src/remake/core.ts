@@ -126,6 +126,7 @@ export class Game {
   private multikill = 0;
   private multikillTimer = 0;
   private rewardSeed: number;
+  private wallSoundSeed: number;
   private voiceSeed: number;
   player: Actor;
   enemies: Actor[] = [];
@@ -206,6 +207,7 @@ export class Game {
   ) {
     this.effectSeed = seed ^ 0x6a09e667;
     this.rewardSeed = seed;
+    this.wallSoundSeed = seed;
     this.voiceSeed = seed ^ 0x243f6a88;
     this.pickups = (room.pickups ?? []).map(([x, y]) => ({
       x,
@@ -689,8 +691,10 @@ export class Game {
     const damage = uzi ? 35 : this.best >= 8 ? 52 : 26;
     if (!hit) this.damageWall(object, damage);
     if (!hit && this.barrels.has(object)) this.detonate(object);
-    else if (!hit && Number.isFinite(wall)) this.sounds.push(553);
-    else if (hit) {
+    else if (!hit && Number.isFinite(wall)) {
+      this.wallSoundSeed = (Math.imul(1664525, this.wallSoundSeed) + 1013904223) >>> 0;
+      this.sounds.push(553 + Math.floor((this.wallSoundSeed / 2 ** 32) * 3));
+    } else if (hit) {
       this.hurt(hit, startX, startY, damage);
     }
     this.shot = {
