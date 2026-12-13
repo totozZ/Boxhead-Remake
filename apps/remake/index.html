@@ -315,6 +315,9 @@
     #network #code { width: 115px; }
     .online #panel nav, .online #characters, .online #rules, .online #panel .options { display: none; }
     .online #summary { font-size: 15px; }
+    #roster:not([hidden]) { display: flex; gap: 8px; align-items: center; background: #111e; padding: 3px 8px; }
+    #roster select { padding: 6px; color: white; background: #205268; border: 1px solid #76dbff; }
+    #roster select:disabled { opacity: 1; background: #333; border-color: #666; }
     #netinfo, #frameinfo { color: #76dbff; font: 12px/1.5 monospace; text-align: center; text-wrap: balance; }
     #netinfo:empty, #frameinfo:empty { display: none; }
     @media (any-pointer: coarse) {
@@ -378,6 +381,7 @@
       <div id="panel">
         <strong>LOADING</strong>
         <div id="summary"></div>
+        <div id="roster" hidden><label>我的角色<select id="my-character"></select></label><b id="teammate"></b></div>
         <div id="network" hidden>
           <a id="host">创建联机房间</a>
           <input id="code" type="text" inputmode="numeric" maxlength="9" placeholder="9 位房间号" />

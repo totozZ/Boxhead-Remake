@@ -10,6 +10,7 @@ function setup(resumeKey = '') {
   const sent: string[] = [];
   const state = vi.fn();
   const stats = vi.fn();
+  const roster = vi.fn();
   const client = session(resumeKey ? '010123456' : '010', () => {
     const socket: RoomSocket = {
       readyState: 1, bufferedAmount: 0, send: data => sent.push(data),
@@ -17,14 +18,29 @@ function setup(resumeKey = '') {
     };
     sockets.push(socket);
     return socket;
-  }, { state, lobby: vi.fn(), start: vi.fn(), end: vi.fn(), seat: vi.fn(), stats }, resumeKey);
+  }, { state, lobby: vi.fn(), start: vi.fn(), end: vi.fn(), seat: vi.fn(), stats,
+    preferred: 'Bambo', roster }, resumeKey);
   const socket = sockets[0];
   const message = (value: object) => socket.onmessage!({data: JSON.stringify(value)});
   if (resumeKey) socket.onopen!();
   message({type:'seat',key:'resume',code:'010123456',index:0});
   if (!resumeKey) message({type:'start',epoch:1,ticks:0});
-  return { socket, sockets, client, message, sent, state, stats };
+  return { socket, sockets, client, message, sent, state, stats, roster };
 }
+
+it('uses the server roster on resume and ignores unsupported or oversized rosters', () => {
+  const {client,roster,message,sent} = setup('resume');
+  expect(JSON.parse(sent[0])).not.toHaveProperty('character');
+  const lobby = {type:'lobby', seats:['waiting','waiting'], canChoose:true};
+  for (const characters of [[],['Bond','unknown'],['Swat','Bond','GIJOE']])
+    message({...lobby,characters});
+  expect(roster).not.toHaveBeenCalled();
+  message({...lobby,characters:['GIJOE','Bond']});
+  expect(roster).toHaveBeenCalledExactlyOnceWith(['GIJOE','Bond'],true);
+  client.choose('Swat');
+  expect(JSON.parse(sent.at(-1)!)).toEqual({type:'character',character:'Swat'});
+  client.leave();
+});
 
 it('samples snapshot rate from start and holds the last full window during pause', () => {
   const {client,message,stats} = setup();

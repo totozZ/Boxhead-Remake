@@ -1,8 +1,11 @@
 import { inflateSync, strFromU8 } from 'fflate';
 import type { Input } from './core';
 import type { Snapshot } from './snapshot';
+import { isCharacter, type Character } from './characters';
 
 export type RoomHooks = {
+  preferred?: Character;
+  roster?: (players: Character[], canChoose: boolean) => void;
   lobby: (title: string, status: string, action: string) => void;
   start: (reset: boolean) => void;
   state: (state: Snapshot) => void;
@@ -59,7 +62,8 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     const current = socket = createSocket();
     lastMessage = Date.now();
     socket.onopen = () => {
-      if (!stopped && current === socket) send({ type: 'join', code, key, encoding: 'deflate1' });
+      if (!stopped && current === socket) send({ type: 'join', code, key, encoding: 'deflate1',
+        character: key ? undefined : hooks.preferred });
     };
     socket.onmessage = e => {
       if (stopped || current !== socket || current.readyState !== 1) return;
@@ -87,6 +91,8 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         hooks.seat(code, index, key);
       } else if (m.type === 'lobby') {
         active = false;
+        if (Array.isArray(m.characters) && m.characters.length > index && m.characters.length <= 2 &&
+            m.characters.every(isCharacter)) hooks.roster?.(m.characters, m.canChoose === true);
         // A freshly loaded page has no start event for the paused round.
         const restoring = epoch === 0 && m.epoch > 0;
         if (m.checkpoint && (restoring || (m.epoch === epoch && m.frame > frame))) {
@@ -170,6 +176,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       socket.close();
     },
     ready: () => send({ type: 'ready' }),
+    choose: (character: Character) => send({ type: 'character', character }),
     pause: () => send({ type: 'pause' }),
     input,
   };

@@ -71,7 +71,7 @@ with sync_playwright() as pw:
                 document.body.append(canvas);
                 const c=canvas.getContext('2d'), fill=c.fillText.bind(c);
                 c.fillText=(s,x,y)=>{labels[s]=[x,y+44];fill(s,x,y)};
-              }
+              } else if (!window.sceneCanvas) window.sceneCanvas=canvas;
               return canvas;
             },
             getWindowInfo:()=>({windowWidth:innerWidth,windowHeight:innerHeight,pixelRatio:1}),
@@ -113,6 +113,12 @@ with sync_playwright() as pw:
             page.wait_for_function("'准备' in labels")
             assert page.evaluate("'BIG ONE · 进阶 · 第 10 波' in labels")
             assert page.evaluate("destination==='ws://192.168.2.5:4174/play'")
+            web.locator('#my-character').select_option('Bambo')
+            page.wait_for_function("'P1  BAMBO' in labels")
+            page.evaluate("tap('P2  BIND  ›')")
+            page.wait_for_function("'P2  BERT  ›' in labels && saved.character==='GIJOE'")
+            web.wait_for_function("document.querySelector('#teammate').textContent==='队友 BERT'")
+            page.screenshot(path=f'.local/wx-roster-{orientation}.png')
             page.evaluate("tap('邀请')")
             assert page.evaluate("share.query") == 'room='+code
             page.evaluate("tap('准备')")
@@ -129,6 +135,10 @@ with sync_playwright() as pw:
             page.evaluate("tap('射击');cb.TouchEnd({changedTouches:[{identifier:0}]})")
             page.wait_for_function("'UZI 99' in labels")
             assert web.locator("#gun2").inner_text() == "P2 UZI 99"
+            page.evaluate("tap('暂停')")
+            page.wait_for_function("'准备继续' in labels")
+            web.locator("button").wait_for()
+            assert page.evaluate("sceneCanvas.toDataURL()") == web.locator("canvas").first.evaluate("c=>c.toDataURL()")
             page.evaluate("peer.close()")
             page.wait_for_function("'正在重连' in labels")
             page.wait_for_function("'准备继续' in labels")
@@ -152,6 +162,7 @@ with sync_playwright() as pw:
             assert page.evaluate("v=>('回到房间 '+v) in labels", code)
             page.evaluate("tap('确认')")
             page.wait_for_function("'准备继续' in labels && 'UZI 99' in labels")
+            assert web.locator("#teammate").inner_text() == "队友 BERT"
             assert page.evaluate("destination==='ws://192.168.2.5:4174/play'")
             web.locator("button").click()
             page.evaluate("tap('准备继续')")
@@ -166,6 +177,7 @@ with sync_playwright() as pw:
             page.screenshot(path=f'.local/wx-difficulty-{orientation}.png')
             page.evaluate("tap('建房')")
             page.wait_for_function("'邀请' in labels")
+            assert page.evaluate("'P1  BERT  ›' in labels")
             assert page.evaluate("'BIG ONE · 专家 · 第 20 波' in labels")
             page.evaluate("tap('邀请')")
             second = page.evaluate("share.query.split('=')[1]")
@@ -197,6 +209,9 @@ with sync_playwright() as pw:
             web.close()
             print(orientation,'cross-client join, controls, reconnect, pause, leave and share passed')
             continue
+        for name in ['BON','BIND','BERT','BAMBO']:
+            page.evaluate("s=>{tap(s);window.labels={};cb.WindowResize()}", '角色 · '+name+'  ›')
+        assert page.evaluate("saved.character==='Swat' && '角色 · BON  ›' in labels")
         if orientation == 'landscape':
             page.evaluate("tap('难度 · 专家  ›');tap('难度 · 噩梦  ›');window.labels={};cb.WindowResize()")
         for level, wave in [('新手',1),('进阶',10),('专家',20),('噩梦',35)]:

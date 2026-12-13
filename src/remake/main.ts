@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { connectRoom, roomURL } from './online';
 import { FrameMeter } from './frame-meter';
+import { captions, isCharacter } from './characters';
 import { applySnapshot } from './snapshot';
 import { bindTouch } from './browser-touch';
 import { bindControls, keyName } from './controls';
@@ -137,8 +138,6 @@ async function boot() {
   difficulties.forEach(({ label, wave }, index) => {
     difficulty.add(new Option(label + ' · 第 ' + wave + ' 波', String(index)));
   });
-  // Card captions in sprite 520 differ from the XSI material identifiers.
-  const captions = { Swat: 'BON', Bond: 'BIND', GIJOE: 'BERT', Bambo: 'BAMBO' };
   for (const name of characters) skin2.add(new Option(captions[name], name));
   skin2.value = 'Bond';
   if (!replay) {
@@ -563,10 +562,40 @@ async function boot() {
   updateLegend();
   draw();
   if (online) {
+    const roster = document.querySelector<HTMLElement>('#roster')!;
+    const mine = document.querySelector<HTMLSelectElement>('#my-character')!;
+    const teammate = document.querySelector<HTMLElement>('#teammate')!;
+    let pending = '';
+    for (const name of characters) mine.add(new Option(captions[name],name));
+    mine.onchange = () => {
+      if (isCharacter(mine.value)) {
+        pending = mine.value;
+        net?.choose(mine.value);
+      }
+    };
+    const preferred = savedSelection().onlineCharacter;
     title.textContent = '正在连接';
     controls.textContent = '方向键或 WASD 移动　空格或斜杠射击　P 双方暂停';
     net = connectRoom(onlineCode, {
+      preferred: isCharacter(preferred) ? preferred : undefined,
+      roster(players, canChoose) {
+        const index = net!.index;
+        const other = players[1-index];
+        renderer.character = players[0];
+        renderer.partnerCharacter = players[1] ?? 'Bond';
+        mine.value = players[index];
+        mine.disabled = !canChoose;
+        teammate.textContent = '队友 ' + (other ? captions[other] : '—');
+        roster.hidden = false;
+        if (pending === mine.value) {
+          pending = '';
+          try { localStorage.setItem(preferenceKey, JSON.stringify({...savedSelection(),onlineCharacter:mine.value})); }
+          catch { /* Optional. */ }
+        }
+        draw();
+      },
       lobby(label, message, action) {
+        if (label === '联机结束' || label === '正在重连') roster.hidden = true;
         show(label, action);
         summary.textContent = message;
         button.hidden = !action;

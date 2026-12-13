@@ -1,6 +1,7 @@
 import { gunzipSync, strFromU8 } from 'fflate';
 import { session } from '../remake/session';
 import { FrameMeter } from '../remake/frame-meter';
+import { captions, isCharacter, nextCharacter, type Character } from '../remake/characters';
 import { applySnapshot } from '../remake/snapshot';
 import { findHost } from './discovery';
 import { privateIPv4, roomPort } from '../remake/lan';
@@ -90,6 +91,12 @@ const images: Record<string, HTMLImageElement> = {};
 let pack: Pack, game: Game, renderer: Renderer;
 let room = 12, running = false, visible = true, muted = false;
 let selectedDifficulty = 0;
+let preferred: Character | undefined, pendingCharacter: Character | undefined;
+let roster: Character[] = [], canChoose = false;
+function rememberCharacter(character: Character) {
+  preferred = character;
+  try { wx.setStorageSync('character',character); } catch { /* Session only. */ }
+}
 let width = 0, height = 0, ratio = 1, left = 0, top = 0;
 let joystick = { x: 0, y: 0 };
 let previous = 0, elapsed = 0;
@@ -174,7 +181,16 @@ function draw() {
         text(names[room-1].toUpperCase()+' · '+game.difficulty.label+' · 第 '+game.wave+' 波',cx,cy-76,14,'#ffc354');
       }
       const parts = diagnostics.split(' · ');
-      if (parts.length > 6) {
+      if (code && roster.length && (canChoose || !game.ticks)) {
+        for (const i of [0,1]) {
+          const editable = canChoose && net.index === i;
+          const px = cx + (i ? 64 : -64);
+          if (editable) zones.set('character',{x:px,y:cy+85,r:20,halfWidth:62});
+          c.fillStyle = editable ? '#205268' : '#151515';
+          c.fillRect(px-62,cy+66,124,38);
+          text('P'+(i+1)+'  '+(roster[i] ? captions[roster[i]] : '—')+(editable ? '  ›' : ''),px,cy+85,15);
+        }
+      } else if (parts.length > 6) {
         c.fillStyle = '#080808dc';
         c.fillRect(x,cy+65,size,24);
         text(parts.slice(1,3).concat(parts.slice(-3)).join('  '),cx,cy+77,11,'#8deaff');
@@ -219,10 +235,12 @@ function draw() {
     }
     if (game.ticks) text(game.result || '已暂停',cx,cy-42,22);
     else {
-      zones.set('difficulty',{x:cx,y:cy-43,r:20,halfWidth:79});
+      zones.set('difficulty',{x:cx-65,y:cy-43,r:20,halfWidth:63});
+      zones.set('character',{x:cx+65,y:cy-43,r:20,halfWidth:63});
       c.fillStyle = '#205268';
-      c.fillRect(cx-79,cy-60,158,34);
-      text('难度 · '+game.difficulty.label+'  ›',cx,cy-43,16);
+      for (const px of [cx-65,cx+65]) c.fillRect(px-63,cy-60,126,34);
+      text('难度 · '+game.difficulty.label+'  ›',cx-65,cy-43,15);
+      text('角色 · '+captions[renderer.character]+'  ›',cx+65,cy-43,14);
     }
     text(room + ' / ' + names[room-1].toUpperCase(),cx,cy-11);
     zone('prev','‹',cx-108,cy,23);
@@ -240,6 +258,8 @@ function select(id: number, online = false, difficulty = selectedDifficulty) {
   game = new Game(map, Math.floor(Math.random()*2147483647), undefined, { coop: online, difficulty });
   meter.reset(0);
   renderer = new Renderer(scene,{ room: map, images, xsi: pack.xsi },game.best,surface);
+  renderer.character = online ? roster[0] ?? 'Swat' : preferred ?? 'Swat';
+  if (online) renderer.partnerCharacter = roster[1] ?? 'Bond';
   renderer.draw(game);
   if (!online) try { wx.setStorageSync('room',room); } catch { /* Session only. */ }
   draw();
@@ -260,10 +280,25 @@ function connect(value: string, resumeKey = '') {
   pause();
   diagnostics = '';
   heading = '正在连接';
+  roster = [];
+  canChoose = false;
+  pendingCharacter = undefined;
   action = detail = code = invitation = '';
   const id = Number(value.slice(0,2)), difficulty = Number(value[2]);
   const endpoint = address(lanHost);
   net = session(value, () => openSocket(endpoint), {
+    preferred,
+    roster(players, editable) {
+      roster = players;
+      canChoose = editable;
+      renderer.character = players[0];
+      renderer.partnerCharacter = players[1] ?? 'Bond';
+      if (pendingCharacter && players[net!.index] === pendingCharacter) {
+        rememberCharacter(pendingCharacter);
+        pendingCharacter = undefined;
+      }
+      if (visible) renderer.draw(game);
+    },
     seat(id, _index, key) {
       code = id;
       saveSeat({code, key, host: lanHost, endpoint, saved: Date.now()});
@@ -276,6 +311,7 @@ function connect(value: string, resumeKey = '') {
     end() { code = ''; saveSeat(); },
     lobby(label, message, button) {
       pause();
+      if (!button) canChoose = false;
       heading = label;
       detail = message.split('\n')[0];
       action = button;
@@ -359,6 +395,14 @@ function begin(f: Finger) {
       lanHint = '输入电脑的局域网 IPv4 地址';
       wx.showKeyboard({ defaultValue: lanHost, maxLength: 15, multiple: false,
         confirmHold: false, confirmType: 'done', keyboardType: 'text' });
+    } else if (id === 'character') {
+      if (net) {
+        pendingCharacter = nextCharacter(roster[net.index]);
+        net.choose(pendingCharacter);
+      } else {
+        rememberCharacter(nextCharacter(renderer.character));
+        select(room);
+      }
     } else if (id === 'difficulty') {
       selectedDifficulty = (selectedDifficulty+1)%difficulties.length;
       try { wx.setStorageSync('difficulty',selectedDifficulty); } catch { /* Session only. */ }
@@ -421,6 +465,8 @@ async function boot() {
     const saved = Number(wx.getStorageSync('room'));
     if (Number.isInteger(saved) && saved >= 1 && saved <= 18) room = saved;
     muted = wx.getStorageSync('mute') === 1;
+    const character = wx.getStorageSync('character');
+    if (isCharacter(character)) preferred = character;
     const level = wx.getStorageSync('difficulty');
     if (typeof level === 'number' && Number.isInteger(level) && difficulties[level]) selectedDifficulty = level;
     loadSeat();

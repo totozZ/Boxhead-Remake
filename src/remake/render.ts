@@ -1,4 +1,6 @@
 import type { Actor, Game, Room, Pair } from './core';
+import { characters, type Character } from './characters';
+export { characters };
 
 type Model = {
   Empty: boolean;
@@ -112,8 +114,6 @@ const swat: Record<string, number> = {
   UpperArm: 51,
   Hand: 0,
 };
-export const characters = ['Swat', 'Bond', 'GIJOE', 'Bambo'] as const;
-type Character = (typeof characters)[number];
 const colors: Record<Character, Record<string, number>> = {
   Swat: swat,
   Bond: { ...swat, Hair: 0 },

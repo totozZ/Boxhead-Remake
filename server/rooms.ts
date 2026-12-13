@@ -6,10 +6,12 @@ import type { Server } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Game, type Input, type Room as MapData } from '../src/remake/core';
 import { snapshot } from '../src/remake/snapshot';
+import { isCharacter, type Character } from '../src/remake/characters';
 
 const idle = (): Input => ({ x: 0, y: 0, fire: false });
 const timing = channel('boxhead.rooms.tick');
 type Seat = {
+  character: Character;
   compressed?: boolean;
   key: string; socket?: WebSocket; ready: boolean; input: Input; last: number; lastInput: number; sequence: number; stale: number;
 };
@@ -47,6 +49,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
     for (const s of r.seats) {
       s.input = idle();
       send(s.socket, { type: 'lobby', checkpoint, epoch: r.epoch, frame: r.frame, seats: r.seats.map(p => !p.socket ? 'offline' : p.ready ? 'ready' : 'waiting'),
+        characters: r.seats.map(p => p.character), canChoose: !s.ready && (!r.game || r.finished),
         finished: r.finished, ticks: r.game?.ticks ?? 0, score: r.game?.score ?? 0 });
     }
   }
@@ -74,7 +77,8 @@ export function attachRooms(server: Server, loadMap = localMap) {
         if (!s) {
           if (m.key) return ws.close(4000, 'expired');
           if (r.seats.length >= 2) return ws.close(4000, 'full');
-          s = { key: randomBytes(20).toString('hex'), input: idle(), lastInput: 0, sequence: 0, stale: 0, last: Date.now(), ready: false };
+          const character = isCharacter(m.character) ? m.character : r.seats.length ? 'Bond' : 'Swat';
+          s = { character, key: randomBytes(20).toString('hex'), input: idle(), lastInput: 0, sequence: 0, stale: 0, last: Date.now(), ready: false };
           r.seats.push(s);
         }
         if (s.socket) {
@@ -96,6 +100,11 @@ export function attachRooms(server: Server, loadMap = localMap) {
       seat.last = Date.now();
       if (m.type === 'ping') return send(ws, { type: 'pong', time: m.time, frame: room.frame, epoch: room.epoch, stale: seat.stale });
       if (m.type === 'leave') return closeRoom(room, seat === room.seats[0] ? 'host-left' : 'guest-left');
+      if (m.type === 'character') {
+        if (seat.ready || (room.game && !room.finished) || !isCharacter(m.character) || seat.character === m.character) return;
+        seat.character = m.character;
+        return lobby(room);
+      }
       if (m.type === 'pause') {
         // A backgrounded spectator in the lobby must not cancel the other seat's readiness.
         if (!seat.ready) return;

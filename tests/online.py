@@ -30,6 +30,10 @@ with sync_playwright() as pw:
     extra.goto(a.url)
     expect(extra.locator("#summary")).to_have_text("房间已满")
     extra.close()
+    a.locator("#my-character").select_option("Bambo")
+    b.locator("#my-character").select_option("GIJOE")
+    expect(a.locator("#teammate")).to_have_text("队友 BERT")
+    expect(b.locator("#teammate")).to_have_text("队友 BAMBO")
     def visibility(hidden):
         b.evaluate("""hidden=>{
           Object.defineProperty(document,'hidden',{configurable:true,value:hidden});
@@ -37,10 +41,13 @@ with sync_playwright() as pw:
         }""",hidden)
     b.locator("button").tap()
     expect(a.locator("#summary")).to_contain_text("队友已准备")
+    expect(b.locator("#my-character")).to_be_disabled()
+    b.evaluate("peer.send(JSON.stringify({type:'character',character:'Bond'}))")
     visibility(True)
     expect(a.locator("#summary")).to_contain_text("队友未准备")
     visibility(False)
     expect(b.locator("button")).to_be_visible()
+    expect(b.locator("#my-character")).to_have_value("GIJOE")
     def start():
         a.locator("button").click()
         b.locator("button").tap()
@@ -62,6 +69,8 @@ with sync_playwright() as pw:
     b.locator("#pause-touch").tap()
     expect(a.locator("button")).to_have_text("准备继续")
     expect(b.locator("button")).to_have_text("准备继续")
+    expect(b.locator("#my-character")).to_be_disabled()
+    a.evaluate("peer.send(JSON.stringify({type:'character',character:'Swat'}))")
     for w,h in [(844,390),(390,844)]:
         b.set_viewport_size({"width":w,"height":h})
         for selector in ["#frameinfo","#netinfo","button"]:
@@ -74,6 +83,8 @@ with sync_playwright() as pw:
         expect(page.locator("button")).to_have_text("准备继续")
         expect(page.locator("#gun")).to_have_text("P1 SHOTGUN 19")
         expect(page.locator("#gun2")).to_have_text("P2 UZI 99")
+        expect(page.locator("#my-character")).to_have_value("Bambo" if seat=="P1" else "GIJOE")
+        expect(page.locator("#teammate")).to_have_text("队友 BERT" if seat=="P1" else "队友 BAMBO")
         assert page.evaluate("history.state.code===new URL(location.href).searchParams.get('online') && !location.href.includes(history.state.key)")
     restored(b, "P2")
     start()
@@ -108,6 +119,9 @@ with sync_playwright() as pw:
     b.reload()
     expect(b.locator("button")).to_have_text("再来一局")
     expect(b.locator("strong")).to_have_text(a.locator("strong").inner_text())
+    expect(b.locator("#my-character")).to_have_value("GIJOE")
+    b.locator("#my-character").select_option("Bond")
+    expect(a.locator("#teammate")).to_have_text("队友 BIND")
     start()
     expect(a.locator("output")).to_contain_text("WAVE 01")
     expect(b.locator("output")).to_contain_text("WAVE 01")
