@@ -323,3 +323,52 @@ it('accepts compressed lobby checkpoints only with a reserved zero prefix', () =
   expect(socket.close).toHaveBeenCalledOnce();
   client.leave();
 });
+
+it('waits offline without consuming retries and resumes once without a close callback', () => {
+  const {client,sockets,socket,lobby,sent} = setup();
+  client.network(false);
+  client.network(false);
+  vi.advanceTimersByTime(15000);
+  expect(socket.close).toHaveBeenCalledOnce();
+  expect(lobby).toHaveBeenLastCalledWith('网络已断开',expect.any(String),'重试');
+  expect(sockets).toHaveLength(1);
+  client.network(true);
+  sockets[1].onopen!();
+  expect(JSON.parse(sent[0])).toMatchObject({type:'join',key:'resume'});
+  socket.onclose!({code:4002,reason:'replaced'});
+  vi.advanceTimersByTime(1100);
+  expect(sockets).toHaveLength(2);
+  client.leave();
+  client.network(false);
+  client.network(true);
+  expect(sockets).toHaveLength(2);
+});
+
+it('cancels pending retries on network changes and allows manual recovery', () => {
+  const {client,sockets,socket} = setup();
+  socket.onclose!({code:1006,reason:''});
+  client.network(true);
+  expect(sockets).toHaveLength(2);
+  vi.advanceTimersByTime(1050);
+  expect(sockets).toHaveLength(2);
+  sockets[1].onclose!({code:1006,reason:''});
+  client.network(false);
+  vi.advanceTimersByTime(1500);
+  expect(sockets).toHaveLength(2);
+  client.ready();
+  expect(sockets).toHaveLength(3);
+  client.leave();
+});
+
+it('checks a changed network without replacing a responsive socket', () => {
+  const {client,socket,message,sockets} = setup();
+  client.network(true);
+  message({type:'pong',time:Date.now(),epoch:1,frame:0,stale:0});
+  vi.advanceTimersByTime(1300);
+  expect(socket.close).not.toHaveBeenCalled();
+  client.network(true);
+  vi.advanceTimersByTime(2200);
+  expect(socket.close).toHaveBeenCalledOnce();
+  expect(sockets).toHaveLength(2);
+  client.leave();
+});

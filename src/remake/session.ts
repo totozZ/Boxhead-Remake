@@ -34,7 +34,14 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
   let lastMessage = Date.now(), measured = lastMessage;
   let lastSnapshot = lastMessage, retired = false;
   let snapshotRate = 0;
-  let retryable = false;
+  let retryable = false, offline = false;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let probeTimer: ReturnType<typeof setTimeout> | undefined;
+  function cancelWakeups() {
+    clearTimeout(retryTimer);
+    clearTimeout(probeTimer);
+    retryTimer = probeTimer = undefined;
+  }
   let lobbyEpoch = 0, waiting = false;
   let offlineTitle = '', shownSeconds = Infinity;
   function showRemaining(seconds: number) {
@@ -75,6 +82,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
   }
   function open() {
     if (stopped) return;
+    cancelWakeups();
     try { socket = createSocket(); }
     catch {
       retryable = true;
@@ -90,6 +98,8 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     };
     socket.onmessage = e => {
       if (stopped || retired || current !== socket || current.readyState !== 1) return;
+      clearTimeout(probeTimer);
+      probeTimer = undefined;
       lastMessage = Date.now();
       const payload = e.data;
       received += typeof payload === 'string' ? payload.length : payload.byteLength;
@@ -175,6 +185,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     };
     socket.onclose = e => {
       if (stopped || retired || current !== socket) return;
+      cancelWakeups();
       retired = true;
       offlineTitle = '';
       active = false;
@@ -188,6 +199,10 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         hooks.lobby('联机结束', reasons[e.reason] ?? '连接失败，请返回主菜单重试', '');
         return;
       }
+      if (offline) {
+        hooks.lobby('网络已断开', '联网后自动重连，房间保留时间有限', '重试');
+        return;
+      }
       if (!key || ++attempts > 12 || e.reason === 'busy') {
         retryable = true;
         const detail = e.reason === 'busy' ? '服务器已满，请稍后重试' :
@@ -198,7 +213,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       }
       const hint = e.reason === 'stalled' ? '画面同步中断 · ' : e.reason === 'timeout' ? '连接超时 · ' : '';
       hooks.lobby('正在重连', hint + '第 ' + attempts + ' / 12 次尝试', '');
-      setTimeout(open, 1000);
+      retryTimer = setTimeout(open, 1000);
     };
   }
   function report(now: number) {
@@ -222,7 +237,29 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
   open();
   return {
     get index() { return index; },
+    network(connected: boolean) {
+      if (stopped || retryable) return;
+      if (!connected) {
+        if (offline) return;
+        offline = true;
+        cancelWakeups();
+        if (!retired) disconnect('offline');
+        else hooks.lobby('网络已断开', '联网后自动重连，房间保留时间有限', '重试');
+        return;
+      }
+      if (offline || retryTimer !== undefined) {
+        if (offline) attempts++;
+        offline = false;
+        hooks.lobby('正在重连', '网络已恢复，正在连接房间', '');
+        open();
+      } else if (!retired && socket.readyState === 1 && probeTimer === undefined) {
+        // Some phones report a network change without reporting a loss first.
+        probeTimer = setTimeout(() => disconnect('timeout'), 1200);
+        send({ type: 'ping', time: Date.now() });
+      }
+    },
     leave() {
+      cancelWakeups();
       stopped = true;
       clearInterval(timer);
       send({ type: 'leave' });
@@ -230,11 +267,11 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     },
     ready() {
       if (stopped) return;
-      if (!retryable) {
+      if (!retryable && !offline) {
         if (!active) send({ type: waiting ? 'unready' : 'ready', epoch: lobbyEpoch });
         return;
       }
-      retryable = false;
+      offline = retryable = false;
       attempts = 0;
       hooks.lobby('正在连接', '正在重新连接房间服务', '');
       open();

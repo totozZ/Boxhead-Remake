@@ -101,6 +101,11 @@ with sync_playwright() as pw:
     expect(a.locator('#summary')).to_contain_text('等待断线重连')
     expect(b.locator('button')).to_have_text('准备继续')
     assert a.locator('canvas').first.evaluate('c=>c.toDataURL()') == b.locator('canvas').first.evaluate('c=>c.toDataURL()')
+    b.evaluate("window.oldPeer=peer;dispatchEvent(new Event('offline'))")
+    expect(b.locator('strong')).to_have_text('网络已断开')
+    b.evaluate("dispatchEvent(new Event('online'))")
+    assert b.evaluate("oldPeer!==peer")
+    expect(b.locator('button')).to_have_text('准备继续')
     assert not errors, errors
     browser.close()
     print('Delayed inputs, gaps, duplicate frames, reconnect and idle traffic passed')

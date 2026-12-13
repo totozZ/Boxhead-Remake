@@ -99,7 +99,7 @@ with sync_playwright() as pw:
             createInnerAudioContext:()=>({play(){plays.push([this.src,this.volume])}, stop(){window.stops=(window.stops||0)+1}}),
             setStorageSync:(k,v)=>{saved[k]=v;sessionStorage.wxStore=JSON.stringify(saved)},getStorageSync:k=>saved[k],
           };
-          for (const k of ['TouchStart','TouchMove','TouchEnd','TouchCancel','WindowResize','Hide','Show'])
+          for (const k of ['TouchStart','TouchMove','TouchEnd','TouchCancel','WindowResize','Hide','Show','NetworkStatusChange'])
             wx['on'+k]=f=>callbacks[k]=f;
           window.tap = (...names) => cb.TouchStart({changedTouches:names.map((name,i)=>{
             const [x,y]=labels[name];return {identifier:i,clientX:x+(name===''?32:0),clientY:y}
@@ -190,7 +190,12 @@ with sync_playwright() as pw:
             page.evaluate("window.labels={}")
             page.wait_for_function("'准备继续' in labels")
             assert page.evaluate("!Object.keys(labels).some(s=>s.includes('剩余'))")
-            page.evaluate("peer.close()")
+            page.evaluate("window.labels={};peer.close()")
+            page.wait_for_function("'正在重连' in labels")
+            page.wait_for_function("'准备继续' in labels")
+            page.evaluate("window.labels={};cb.NetworkStatusChange({isConnected:false})")
+            page.wait_for_function("'网络已断开' in labels")
+            page.evaluate("window.labels={};cb.NetworkStatusChange({isConnected:true})")
             page.wait_for_function("'正在重连' in labels")
             page.wait_for_function("'准备继续' in labels")
             web.locator("button").click()

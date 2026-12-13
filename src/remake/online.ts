@@ -46,7 +46,13 @@ export function connectRoom(code: string, hooks: RoomHooks) {
       };
     },
   }, resumeKey);
+  const online = () => room.network(true);
+  const offline = () => room.network(false);
+  window.addEventListener('online', online);
+  window.addEventListener('offline', offline);
   document.querySelector('#back')!.addEventListener('click', () => {
+    window.removeEventListener('online', online);
+    window.removeEventListener('offline', offline);
     room.leave();
     forgetSeat();
   });
