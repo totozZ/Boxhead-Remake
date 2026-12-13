@@ -824,11 +824,21 @@ export class Game {
           ? 0.16 / Math.max(1, Math.hypot(x, y))
           : 0.16;
         this.move(x * step, y * step);
-        p.animate(oldX === p.x && oldY === p.y ? 'Stand' : 'Walk', 0.32);
+        const action = oldX === p.x && oldY === p.y ? 'Stand' : 'Walk';
+        const previousWeapon = this.weapon;
         if (this.cooldown) this.cooldown--;
         if (input.weapon === 1 || this.ammo === 0) this.weapon = 1;
         if (input.weapon === 2 && this.best >= 5 && this.ammo > 0)
           this.weapon = 2;
+        // State_PlayerControl starts a new clip at zero. Only repeated
+        // updates advance the XSI sequence, including turns within a walk.
+        const frames = this.room.origins?.[this.weapon + '/' + action]?.[p.dir];
+        const period = frames?.length || (action === 'Stand' ? 1 : 8);
+        p.frame =
+          this.ticks === 1 || action !== p.action || previousWeapon !== this.weapon
+            ? 0
+            : (p.frame + 0.32) % period;
+        p.action = action;
         if ((fire || (input.held && this.best >= 3)) && !this.cooldown)
           this.fire(input.spread !== false);
       }

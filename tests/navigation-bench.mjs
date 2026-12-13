@@ -31,10 +31,10 @@ function measure() {
 }
 
 const warmup = measure();
-// Recorded from the original Map-based BFS at 94a79b5.
+// Rebased after XSI timing correction. Only player.frame changed vs c6544cd.
 assert.equal(
   warmup.digest,
-  'a5c0ae3aa9740780bdeb331fc9f7049093cecb5bb1f3801fdaf34064b94ae132',
+  '313c7cc6ec65a5593dcad14e8f8f2cd851c2cad004de74109ccdb13eec9a0f1b',
 );
 assert.equal(warmup.times.length, 192);
 const samples = [];

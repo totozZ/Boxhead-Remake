@@ -12,6 +12,7 @@
     "remake": "vite --config vite.remake.ts",
     "build:remake": "tsc && vite build --config vite.remake.ts",
     "bench:routes": "node --experimental-transform-types tests/navigation-bench.mjs",
+    "test:reference": "python tools/reference/sample.py && node --experimental-transform-types tests/reference.mjs",
     "replay": "node --experimental-transform-types tests/replay.mjs"
   },
   "dependencies": {

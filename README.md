@@ -26,3 +26,7 @@ npm run remake
 `npm test` 运行单元测试。`npm run replay` 在提取后重放固定输入，使用 Node 24 的实验性 TypeScript 转换。`npm run build:remake` 生成本地独立版 dist-remake，需先提取资源。`npm run build` 保留参考站点构建。
 
 [开发总指令](docs/PLAN.md) · [进度](docs/PROGRESS.md) · [仓库审计](docs/REPOSITORY_AUDIT.md) · [路线图](docs/ROADMAP.md) · [版权与发布](docs/COPYRIGHT.md)
+
+## 同图逐帧对照
+
+本机完成资源提取后，另装 Python Playwright 和 Chromium（`python -m pip install playwright`、`python -m playwright install chromium`），执行 `npm run test:reference`。脚本在隔离浏览器中以本地 Ruffle 加载内存里的采样副本，拦截页面请求，只提供本地文件。记录保存在 `.local/forest-reference.json`。测试按玩家控制更新次数对齐，检查第 12 图八方向移动、贴墙、转向、动作帧和更新后的手枪定位点，不测墙钟时间、实际开火或画面像素。

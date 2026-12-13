@@ -573,3 +573,33 @@ describe('shot spread', () => {
     );
   }
 });
+
+describe('player XSI timing', () => {
+  it('starts at zero, turns without restarting and wraps on the walk cycle', () => {
+    const g = new Game(room);
+    g.step({ ...idle, x: -1 });
+    expect(g.player.frame).toBe(0);
+    g.step({ ...idle, y: -1 });
+    expect(g.player.frame).toBeCloseTo(0.32);
+    for (let i = 0; i < 24; i++) g.step({ ...idle, y: -1 });
+    expect(g.player.frame).toBeCloseTo(0);
+    g.step(idle);
+    expect(g.player.frame).toBe(0);
+    advance(g, 4);
+    expect(g.player.frame).toBeCloseTo(0.28);
+  });
+
+  it('restarts on wall contact or a weapon change', () => {
+    const g = new Game({ ...room, solids: [[11, 10, 13, 12]] });
+    g.best = 5;
+    g.step({ ...idle, x: -1 });
+    g.step({ ...idle, x: 1 });
+    expect(g.player.frame).toBeCloseTo(0.32);
+    g.step({ ...idle, x: 1 });
+    expect(g.player.action).toBe('Stand');
+    expect(g.player.frame).toBe(0);
+    g.step(idle);
+    g.step({ ...idle, weapon: 2 });
+    expect(g.player.frame).toBe(0);
+  });
+});
