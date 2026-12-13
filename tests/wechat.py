@@ -1,5 +1,5 @@
 """Run the built mini game against a wx shim backed by Chromium Canvas2D."""
-import json
+import json, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -15,18 +15,31 @@ with sync_playwright() as pw:
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.on('console',lambda msg:errors.append(msg.text) if msg.type=='error' else None)
         def route(req):
-            path = req.request.url.split('wx.local/')[1]
+            path = req.request.url.split('/wx-test/')[1]
             if not path:
                 req.fulfill(content_type='text/html',body='<body style="margin:0"></body>')
             else:
                 req.fulfill(path=str(root/path))
-        page.route("https://wx.local/**", route)
-        page.goto('https://wx.local/')
+        page.route("http://127.0.0.1:5174/wx-test/**", route)
+        if '--online' in sys.argv:
+            page.goto('http://127.0.0.1:5174/remake-assets/manifest.json')
+            page.set_content('<base href="/wx-test/"><body style="margin:0"></body>')
+        else:
+            page.goto('http://127.0.0.1:5174/wx-test/')
         page.evaluate("""async () => {
           const buf = await (await fetch('assets/data.bin')).arrayBuffer();
           const callbacks = window.cb = {};
           window.labels = {}; window.plays = []; window.saved = {};
           window.wx = {
+            connectSocket({url,protocols}) {
+              const ws=window.peer=new WebSocket(url, protocols);
+              return {send:({data})=>ws.send(data),close:()=>ws.close(),
+                onMessage:f=>ws.onmessage=f,onOpen:f=>ws.onopen=f,onClose:f=>ws.onclose=f,onError:f=>ws.onerror=f};
+            },
+            shareAppMessage:opts=>window.share=opts,
+            onKeyboardConfirm:f=>callbacks.Confirm=f,
+            showKeyboard:()=>window.keyboard=true,
+            getLaunchOptionsSync:()=>({query:{}}),
             createCanvas() {
               const canvas=document.createElement('canvas');
               if (!document.querySelector('canvas')) {
@@ -51,6 +64,68 @@ with sync_playwright() as pw:
         }""")
         page.add_script_tag(content=js)
         page.wait_for_function('!!cb.TouchStart',timeout=5000)
+        if '--online' in sys.argv:
+            web = browser.new_page()
+            web.set_default_timeout(5000)
+            page.set_default_timeout(5000)
+            web.goto('http://127.0.0.1:5174/?mode=coop&room=18&difficulty=1')
+            web.locator('#host').click()
+            web.wait_for_function("document.querySelector('strong').textContent.startsWith('房间 ')")
+            code = web.locator('strong').inner_text().split()[-1]
+            page.evaluate("tap('加入')")
+            assert page.evaluate("window.keyboard")
+            page.evaluate("v=>cb.Confirm({value:v})",code)
+            page.wait_for_function("'准备' in labels")
+            page.evaluate("tap('邀请')")
+            assert page.evaluate("share.query") == 'room='+code
+            web.locator("button").click()
+            page.evaluate("tap('准备')")
+            page.wait_for_function("'射击' in labels")
+            page.evaluate("tap('切换')")
+            page.wait_for_function("'UZI 100' in labels")
+            page.evaluate("tap('射击');cb.TouchEnd({changedTouches:[{identifier:0}]})")
+            page.wait_for_function("'UZI 99' in labels")
+            assert web.locator("#gun2").inner_text() == "P2 UZI 99"
+            page.evaluate("peer.close()")
+            page.wait_for_function("'正在重连' in labels")
+            page.wait_for_function("'准备继续' in labels")
+            web.locator("button").click()
+            page.evaluate("window.labels={};cb.WindowResize();tap('准备继续')")
+            page.wait_for_function("'射击' in labels")
+            page.evaluate("cb.Hide();cb.Show()")
+            web.locator("button").wait_for()
+            page.wait_for_function("'准备继续' in labels")
+            page.evaluate("tap('退出')")
+            web.wait_for_function("document.querySelector('#summary').textContent.includes('队友已退出')")
+            page.evaluate("window.labels={};cb.WindowResize();tap('建房')")
+            page.wait_for_function("'邀请' in labels")
+            page.evaluate("tap('邀请')")
+            second = page.evaluate("share.query.split('=')[1]")
+            assert second.startswith("180") and len(second)==9
+            page.screenshot(path=f'.local/wx-lobby-{orientation}.png')
+            web.goto('http://127.0.0.1:5174/?mode=coop&room=18&difficulty=0&online='+second)
+            web.locator("button").wait_for()
+            page.evaluate("window.labels={};cb.WindowResize();tap('准备')")
+            web.locator("button").click()
+            page.wait_for_function("'射击' in labels")
+            page.evaluate("tap('暂停')")
+            page.wait_for_function("'准备继续' in labels")
+            page.evaluate("tap('退出')")
+            web.goto('http://127.0.0.1:5174/?mode=coop&room=1')
+            web.locator("#host").click()
+            web.wait_for_function("document.querySelector('strong').textContent.startsWith('房间 ')")
+            third = web.locator('strong').inner_text().split()[-1]
+            page.evaluate("v=>cb.Show({query:{room:v}})",third)
+            assert page.evaluate("'受邀' in labels")
+            page.evaluate("tap('受邀')")
+            page.wait_for_function("v=>('房间 '+v) in labels",arg=third)
+            web.wait_for_function("document.querySelector('#summary').textContent.includes('队友未准备')")
+            page.evaluate("tap('退出')")
+            assert not errors, errors
+            page.close()
+            web.close()
+            print(orientation,'cross-client join, controls, reconnect, pause, leave and share passed')
+            continue
         page.evaluate("""() => {for(let i=0;i<18;i++)tap('›');tap('静音' in labels?'静音':'音效')}""")
         assert page.evaluate("saved.room===12 && saved.mute===1")
         page.evaluate("tap('静音')")

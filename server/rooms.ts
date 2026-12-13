@@ -7,7 +7,7 @@ import { snapshot } from '../src/remake/snapshot';
 
 const idle = (): Input => ({ x: 0, y: 0, fire: false });
 type Seat = {
-  key: string; socket?: WebSocket; ready: boolean; input: Input; last: number;
+  key: string; socket?: WebSocket; ready: boolean; input: Input; last: number; lastInput: number;
 };
 type Room = { code: string; seats: Seat[]; game?: Game; finished: boolean; ending: number };
 const send = (ws: WebSocket | undefined, data: unknown) => {
@@ -19,7 +19,9 @@ export function attachRooms(server: Server) {
   const rooms = new Map<string, Room>();
   server.on('upgrade', (req, socket, head) => {
     if (req.url !== '/play') return;
-    if (!['http://', 'https://'].some(p => req.headers.origin === p + req.headers.host))
+    // Native SocketTask may omit Origin. Browsers must still be same-origin.
+    const native = !req.headers.origin && req.headers['sec-websocket-protocol'] === 'boxhead-v1';
+    if (!native && !['http://', 'https://'].some(p => req.headers.origin === p + req.headers.host))
       return socket.destroy();
     hub.handleUpgrade(req, socket, head, ws => hub.emit('connection', ws, req));
   });
@@ -57,7 +59,7 @@ export function attachRooms(server: Server) {
         let s = r.seats.find(p => p.key === m.key);
         if (!s) {
           if (r.seats.length >= 2 || m.key) return ws.close(4000, 'full');
-          s = { key: randomBytes(20).toString('hex'), input: idle(), last: Date.now(), ready: false };
+          s = { key: randomBytes(20).toString('hex'), input: idle(), lastInput: 0, last: Date.now(), ready: false };
           r.seats.push(s);
         }
         if (s.socket) s.socket.terminate();
@@ -97,6 +99,7 @@ export function attachRooms(server: Server) {
         for (const s of room.seats) send(s.socket, { type: 'start', ticks: room.game.ticks });
       }
       if (m.type === 'input' && seat.ready && [-1,0,1].includes(m.x) && [-1,0,1].includes(m.y)) {
+        seat.lastInput = Date.now();
         seat.input = { x: m.x, y: m.y, fire: seat.input.fire || m.fire === true, held: m.held === true,
           weapon: [1,2,3].includes(m.weapon) ? m.weapon : seat.input.weapon };
       }
@@ -120,6 +123,8 @@ export function attachRooms(server: Server) {
       for (const s of r.seats) if (now - s.last > 10000) s.socket?.terminate();
       const g = r.game;
       if (!g || r.finished || !r.seats.every(s => s.socket && s.ready)) continue;
+      // A suspended phone can stop delivering input before its socket times out.
+      for (const s of r.seats) if (now - s.lastInput > 500) s.input = idle();
       g.step(r.seats[0].input, r.seats[1].input);
       const data = JSON.stringify({ type: 'state', state: snapshot(g) });
       for (const s of r.seats) {

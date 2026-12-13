@@ -1,4 +1,7 @@
 import { gunzipSync, strFromU8 } from 'fflate';
+import { session } from '../remake/session';
+import { applySnapshot } from '../remake/snapshot';
+import { openSocket } from './socket';
 import { Game } from '../remake/core';
 import { Renderer, type Scene, type Xsi } from '../remake/render';
 import { TouchInput } from '../remake/touch';
@@ -19,7 +22,11 @@ declare const wx: {
   getStorageSync(key: string): unknown;
   setStorageSync(key: string, value: number): void;
   onHide(cb: () => void): void;
-  onShow(cb: () => void): void;
+  onShow(cb: (event?: Launch) => void): void;
+  getLaunchOptionsSync(): Launch;
+  shareAppMessage(options: {title: string; query: string}): void;
+  showKeyboard(options: object): void;
+  onKeyboardConfirm(cb: (event: {value: string}) => void): void;
   onWindowResize(cb: () => void): void;
   onTouchStart(cb: Listener): void;
   onTouchMove(cb: Listener): void;
@@ -27,6 +34,10 @@ declare const wx: {
   onTouchCancel(cb: Listener): void;
 };
 
+type Launch = { query?: { room?: string } };
+let net: ReturnType<typeof session> | undefined;
+let code = '', heading = '', detail = '', action = '', invitation = '';
+const valid = (value: string) => /^(0[1-9]|1[0-8])[0-3][0-9]{6}$/.test(value);
 const screen = wx.createCanvas();
 const c = screen.getContext('2d')!;
 function surface(w: number, h: number) {
@@ -97,8 +108,9 @@ function draw() {
   const size = Math.min(width * (wide ? .64 : 1), (height - (wide ? 64 : 235)) * 4/3);
   const cx = width / 2, x = cx - size/2, y = 30, bottom = y + size*.75;
   c.drawImage(scene.canvas,x,y,size,size*.75);
-  text('HP ' + Math.ceil(game.player.hp) + '     WAVE ' + game.wave + '     ' + game.score + '  ×' + game.multiplier,cx,13);
-  text(['','PISTOL ∞','UZI ' + game.ammo,'SHOTGUN ' + game.shells][game.weapon], cx,bottom+18,16,'#ffc354');
+  const me = game.team[net?.index ?? 0];
+  text((net ? 'P' + (net.index+1) + '   ' : '') + 'HP ' + Math.ceil(me.actor.hp) + '     WAVE ' + game.wave + '     ' + game.score + '  ×' + game.multiplier,cx,13);
+  text(['','PISTOL ∞','UZI ' + me.ammo,'SHOTGUN ' + me.shells][me.weapon], cx,bottom+18,16,'#ffc354');
   if (running) {
     const radius = Math.min(62, width*.078 + (wide ? 0 : 27));
     const sy = wide ? height*.68 : Math.min(height-70, bottom + 166);
@@ -112,6 +124,20 @@ function draw() {
     const cy = y + size*.375;
     c.fillStyle = '#080808dc';
     c.fillRect(x,cy-65,size,130);
+    if (net) {
+      text(heading,cx,cy-43,18);
+      text(detail,cx,cy-15,13);
+      zone('leave','退出',cx-88,cy+29,24);
+      if (action) zone('ready',action,cx,cy+29,33,'#bd281e');
+      if (code) zone('share','邀请',cx+88,cy+29,24);
+      c.restore();
+      return;
+    }
+    if (!game.ticks) {
+      zone('host','建房',cx-84,cy+38,21);
+      zone('join',invitation ? '受邀' : '加入',cx,cy-88,23,'#205268');
+      if (invitation) text(invitation,cx+78,cy-88,14);
+    }
     text(game.result || (game.ticks ? '已暂停' : 'BOXHEAD'),cx,cy-42,22);
     text(room + ' / ' + names[room-1].toUpperCase(),cx,cy-11);
     zone('prev','‹',cx-108,cy,23);
@@ -122,15 +148,59 @@ function draw() {
   }
   c.restore();
 }
-function select(id: number) {
+function select(id: number, online = false, difficulty = 0) {
   room = (id+17)%18+1;
   const base = pack.rooms[11];
   const map = { ...pack.rooms[room-1], origins: base.origins, devilHands: base.devilHands };
-  game = new Game(map, Math.floor(Math.random()*2147483647));
+  game = new Game(map, Math.floor(Math.random()*2147483647), undefined, { coop: online, difficulty });
   renderer = new Renderer(scene,{ room: map, images, xsi: pack.xsi },game.best,surface);
   renderer.draw(game);
-  try { wx.setStorageSync('room',room); } catch { /* Session only. */ }
+  if (!online) try { wx.setStorageSync('room',room); } catch { /* Session only. */ }
   draw();
+}
+function playSounds() {
+  if (!muted) for (const id of game.sounds) {
+    const sound = sounds.get(id);
+    sound?.stop();
+    sound?.play();
+  }
+}
+function connect(value: string) {
+  if (net) return;
+  pause();
+  heading = '正在连接';
+  action = detail = code = invitation = '';
+  const id = Number(value.slice(0,2)), difficulty = Number(value[2]);
+  net = session(value, openSocket, {
+    seat(id) { code = id; },
+    stats() {},
+    end() { code = ''; },
+    lobby(label, message, button) {
+      pause();
+      heading = label;
+      detail = message.split('\n')[0];
+      action = button;
+      draw();
+    },
+    start(reset) {
+      if (reset) select(id,true,difficulty);
+      if (!visible) { net?.pause(); return; }
+      clear();
+      previous = Date.now();
+      elapsed = 0;
+      running = true;
+      draw();
+    },
+    state(state) {
+      applySnapshot(game,state);
+      if (!visible) return;
+      renderer.stamp(game);
+      renderer.draw(game);
+      draw();
+      playSounds();
+    },
+  });
+  select(id,true,difficulty);
 }
 function frame() {
   const now = Date.now();
@@ -140,16 +210,14 @@ function frame() {
       while (elapsed >= 40 && running) {
         elapsed -= 40;
         const input = touch.sample();
-        game.step({ ...input, weapon: input.cycle ? game.cycle(1) : undefined });
+        const command = { ...input, weapon: input.cycle ? game.cycle(1,game.team[net?.index ?? 0]) : undefined };
+        if (net) { net.input(command); continue; }
+        game.step(command);
         renderer.stamp(game);
-        if (!muted) for (const id of game.sounds) {
-          const sound = sounds.get(id);
-          sound?.stop();
-          sound?.play();
-        }
+        playSounds();
         if (game.result) pause();
       }
-      renderer.draw(game);
+      if (!net) renderer.draw(game);
       draw();
     }
   }
@@ -168,7 +236,21 @@ function begin(f: Finger) {
     if (id === 'stick' || id === 'shoot' || id === 'cycle') {
       touch.begin(f.identifier,id);
       move(f);
-    } else if (id === 'pause') pause();
+    } else if (id === 'pause') {
+      if (net) { clear(); net.pause(); } else pause();
+    } else if (id === 'host') connect(String(room).padStart(2,'0')+'0');
+    else if (id === 'join') {
+      if (invitation) connect(invitation);
+      else wx.showKeyboard({ defaultValue: '', maxLength: 9, multiple: false,
+        confirmHold: false, confirmType: 'done', keyboardType: 'number' });
+    } else if (id === 'ready') net?.ready();
+    else if (id === 'leave') {
+      net?.leave();
+      net = undefined;
+      select(room);
+    } else if (id === 'share') {
+      wx.shareAppMessage({ title: 'Boxhead 双人合作 · ' + code, query: 'room=' + code });
+    }
     else if (id === 'prev' || id === 'next') select(room+(id==='prev'?-1:1));
     else if (id === 'audio') {
       muted = !muted;
@@ -222,8 +304,17 @@ async function boot() {
     touch.end(f.identifier);
   }));
   wx.onTouchCancel(clear);
-  wx.onHide(() => { visible = false; pause(); });
-  wx.onShow(() => { visible = true; resize(); draw(); });
+  wx.onKeyboardConfirm?.(({value}) => {
+    if (!running && !net && valid(value)) connect(value);
+  });
+  function receive(options?: Launch) {
+    const value = options?.query?.room ?? '';
+    if (!net && valid(value)) invitation = value;
+  }
+  receive(wx.getLaunchOptionsSync?.());
+  draw();
+  wx.onHide(() => { visible = false; if (running) net?.pause(); pause(); });
+  wx.onShow(options => { visible = true; receive(options); resize(); draw(); });
   wx.onWindowResize(() => { resize(); draw(); });
   requestAnimationFrame(frame);
 }

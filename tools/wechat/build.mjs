@@ -9,7 +9,10 @@ const orientation = process.argv.includes('--landscape') ? 'landscape' : 'portra
 const outDir = '.local/wechat-' + orientation;
 const manifest = json('manifest');
 const rooms = Array.from({ length: 18 }, (_, i) => json(i === 11 ? 'room' : 'room-' + (i+1)));
-await build({ configFile: false, publicDir: false, build: {
+const endpoint = new URL(process.env.WECHAT_SOCKET || 'ws://127.0.0.1:5174/play');
+if (!['ws:', 'wss:'].includes(endpoint.protocol) || endpoint.username || endpoint.password ||
+    endpoint.search || endpoint.hash || endpoint.pathname !== '/play') throw Error('Invalid WECHAT_SOCKET');
+await build({ define: { __SOCKET_URL__: JSON.stringify(endpoint.href) }, configFile: false, publicDir: false, build: {
   outDir, emptyOutDir: false, target: 'es2019',
   lib: { entry: 'src/wechat/game.ts', name: 'Boxhead', formats: ['iife'], fileName: () => 'game.js' },
 }});

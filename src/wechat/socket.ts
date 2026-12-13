@@ -1,0 +1,45 @@
+import type { RoomSocket } from '../remake/session';
+
+declare const __SOCKET_URL__: string;
+interface Task {
+  send(options: {data: string; fail(): void}): void;
+  close(options: object): void;
+  onOpen(cb: () => void): void;
+  onMessage(cb: (event: {data: string}) => void): void;
+  onClose(cb: (event: {code: number; reason: string}) => void): void;
+  onError(cb: () => void): void;
+}
+declare const wx: { connectSocket(options: {url: string; protocols: string[]; tcpNoDelay: boolean}): Task };
+
+export function openSocket(): RoomSocket {
+  let task: Task | undefined;
+  const socket: RoomSocket = {
+    readyState: 0, bufferedAmount: 0, onopen: null, onmessage: null, onclose: null,
+    send(data) { task?.send({ data, fail: fail }); },
+    close: fail,
+  };
+  const timeout = setTimeout(fail, 8000);
+  function finish(code: number, reason: string) {
+    if (socket.readyState === 3) return;
+    clearTimeout(timeout);
+    socket.readyState = 3;
+    socket.onclose?.({ code, reason });
+  }
+  function fail() {
+    finish(1006, 'disconnected');
+    task?.close({});
+  }
+  try {
+    task = wx.connectSocket({ url: __SOCKET_URL__, protocols: ['boxhead-v1'], tcpNoDelay: true });
+    task.onOpen(() => {
+      if (socket.readyState !== 0) return;
+      clearTimeout(timeout);
+      socket.readyState = 1;
+      socket.onopen?.();
+    });
+    task.onMessage(e => { if (socket.readyState === 1) socket.onmessage?.(e); });
+    task.onClose(e => finish(e.code, e.reason));
+    task.onError(fail);
+  } catch { setTimeout(fail, 0); }
+  return socket;
+}
