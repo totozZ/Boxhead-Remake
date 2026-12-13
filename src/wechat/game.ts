@@ -3,7 +3,7 @@ import { session } from '../remake/session';
 import { applySnapshot } from '../remake/snapshot';
 import { findHost } from './discovery';
 import { privateIPv4, roomPort } from '../remake/lan';
-import { openSocket } from './socket';
+import { defaultEndpoint, openSocket } from './socket';
 import { Game } from '../remake/core';
 import { Renderer, type Scene, type Xsi } from '../remake/render';
 import { TouchInput } from '../remake/touch';
@@ -22,7 +22,7 @@ declare const wx: {
   getWindowInfo(): { windowWidth: number; windowHeight: number; pixelRatio: number;
     safeArea?: { left: number; right: number; top: number; bottom: number } };
   getStorageSync(key: string): unknown;
-  setStorageSync(key: string, value: number): void;
+  setStorageSync(key: string, value: unknown): void;
   onHide(cb: () => void): void;
   onShow(cb: (event?: Launch) => void): void;
   getLaunchOptionsSync(): Launch;
@@ -54,6 +54,25 @@ function search() {
 }
 let code = '', heading = '', detail = '', action = '', invitation = '';
 const valid = (value: string) => /^(0[1-9]|1[0-8])[0-3][0-9]{6}$/.test(value);
+type ReturnSeat = { code: string; key: string; host: string; endpoint: string; saved: number };
+let returning: ReturnSeat | undefined, confirmReturn = false;
+function address(host: string) {
+  return host ? 'ws://' + host + ':' + roomPort + '/play' : defaultEndpoint;
+}
+function saveSeat(value?: ReturnSeat) {
+  returning = value;
+  try { wx.setStorageSync('returnSeat', value ?? ''); } catch { /* Storage may be unavailable. */ }
+}
+function loadSeat() {
+  const value = wx.getStorageSync('returnSeat') as ReturnSeat | undefined;
+  if (!value) return;
+  if (typeof value.code === 'string' && valid(value.code) &&
+      typeof value.key === 'string' && /^[a-f0-9]{40}$/.test(value.key) &&
+      typeof value.host === 'string' && (!value.host || privateIPv4(value.host)) &&
+      value.endpoint === address(value.host) && Number.isFinite(value.saved) &&
+      value.saved <= Date.now() && Date.now() - value.saved <= 40000) returning = value;
+  else saveSeat();
+}
 const screen = wx.createCanvas();
 const c = screen.getContext('2d')!;
 function surface(w: number, h: number) {
@@ -151,6 +170,14 @@ function draw() {
       c.restore();
       return;
     }
+    if (confirmReturn && returning) {
+      text('回到房间 ' + returning.code,cx,cy-43,18);
+      text(returning.host ? '原局域网主机 ' + returning.host : '默认联机服务',cx,cy-15,14);
+      zone('discard','放弃',cx-55,cy+28,25);
+      zone('restore','确认',cx+55,cy+28,25,'#167247');
+      c.restore();
+      return;
+    }
     if (lanMenu) {
       text('局域网',cx,cy-45,18);
       text(lanHint,cx,cy-17,14);
@@ -167,7 +194,8 @@ function draw() {
       if (lanHost) text('LAN '+lanHost,cx,cy+82,14,'#8deaff');
       zone('host','建房',cx-84,cy+38,21);
       zone('join',invitation ? '受邀' : '加入',cx,cy-88,23,'#205268');
-      if (invitation) text(invitation,cx+78,cy-88,14);
+      if (returning) zone('return','回房',cx+90,cy-88,24,'#167247');
+      if (invitation) text(invitation,returning ? cx : cx+78,returning ? cy+103 : cy-88,14);
     }
     text(game.result || (game.ticks ? '已暂停' : 'BOXHEAD'),cx,cy-42,22);
     text(room + ' / ' + names[room-1].toUpperCase(),cx,cy-11);
@@ -196,18 +224,25 @@ function playSounds() {
     sound?.play();
   }
 }
-function connect(value: string) {
+function connect(value: string, resumeKey = '') {
   if (net) return;
   pause();
   diagnostics = '';
   heading = '正在连接';
   action = detail = code = invitation = '';
   const id = Number(value.slice(0,2)), difficulty = Number(value[2]);
-  const endpoint = lanHost ? 'ws://' + lanHost + ':' + roomPort + '/play' : undefined;
+  const endpoint = address(lanHost);
   net = session(value, () => openSocket(endpoint), {
-    seat(id) { code = id; },
-    stats(value) { diagnostics = value; },
-    end() { code = ''; },
+    seat(id, _index, key) {
+      code = id;
+      saveSeat({code, key, host: lanHost, endpoint, saved: Date.now()});
+    },
+    stats(value) {
+      diagnostics = value;
+      if (returning && code && Date.now() - returning.saved >= 10000)
+        saveSeat({...returning, saved: Date.now()});
+    },
+    end() { code = ''; saveSeat(); },
     lobby(label, message, button) {
       pause();
       heading = label;
@@ -232,7 +267,7 @@ function connect(value: string) {
       draw();
       playSounds();
     },
-  });
+  }, resumeKey);
   select(id,true,difficulty);
 }
 function frame() {
@@ -271,6 +306,15 @@ function begin(f: Finger) {
       move(f);
     } else if (id === 'pause') {
       if (net) { clear(); net.pause(); } else pause();
+    } else if (id === 'return') confirmReturn = true;
+    else if (id === 'discard') { confirmReturn = false; saveSeat(); }
+    else if (id === 'restore' && returning) {
+      confirmReturn = false;
+      if (Date.now() - returning.saved > 40000) saveSeat();
+      else {
+        lanHost = returning.host;
+        connect(returning.code, returning.key);
+      }
     } else if (id === 'lan' || id === 'scan') search();
     else if (id === 'back' || id === 'accept' || id === 'default') {
       cancelSearch?.();
@@ -291,6 +335,7 @@ function begin(f: Finger) {
     } else if (id === 'ready') net?.ready();
     else if (id === 'leave') {
       net?.leave();
+      saveSeat();
       net = undefined;
       select(room);
     } else if (id === 'share') {
@@ -339,6 +384,7 @@ async function boot() {
     const saved = Number(wx.getStorageSync('room'));
     if (Number.isInteger(saved) && saved >= 1 && saved <= 18) room = saved;
     muted = wx.getStorageSync('mute') === 1;
+    loadSeat();
   } catch { /* Defaults. */ }
   resize();
   select(room);

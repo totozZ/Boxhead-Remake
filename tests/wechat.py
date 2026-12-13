@@ -27,10 +27,17 @@ with sync_playwright() as pw:
             page.set_content('<base href="/wx-test/"><body style="margin:0"></body>')
         else:
             page.goto(base+'wx-test/')
-        page.evaluate("""async () => {
+            page.evaluate("""stale=>{
+              const returnSeat={code:'180123456',key:'a'.repeat(40),host:'192.168.2.5',
+                endpoint:'ws://192.168.2.5:4174/play',saved:Date.now()};
+              if(stale) returnSeat.saved-=45000;
+              else returnSeat.host='192.168.2.6';
+              sessionStorage.wxStore=JSON.stringify({returnSeat});
+            }""", orientation == 'portrait')
+        shim = """async () => {
           const buf = await (await fetch('assets/data.bin')).arrayBuffer();
           const callbacks = window.cb = {};
-          window.labels = {}; window.plays = []; window.saved = {};
+          window.labels = {}; window.plays = []; window.saved = JSON.parse(sessionStorage.wxStore || '{}');
           window.wx = {
             createUDPSocket() {
               let recv;
@@ -71,7 +78,7 @@ with sync_playwright() as pw:
             getFileSystemManager:()=>({readFileSync:()=>buf}),
             createImage:()=>new Image(),
             createInnerAudioContext:()=>({play(){plays.push(this.src)}, stop(){}}),
-            setStorageSync:(k,v)=>saved[k]=v,getStorageSync:k=>saved[k],
+            setStorageSync:(k,v)=>{saved[k]=v;sessionStorage.wxStore=JSON.stringify(saved)},getStorageSync:k=>saved[k],
           };
           for (const k of ['TouchStart','TouchMove','TouchEnd','TouchCancel','WindowResize','Hide','Show'])
             wx['on'+k]=f=>callbacks[k]=f;
@@ -79,9 +86,11 @@ with sync_playwright() as pw:
             const [x,y]=labels[name];return {identifier:i,clientX:x+(name===''?32:0),clientY:y}
           })});
           window.TextDecoder=undefined;
-        }""")
+        }"""
+        page.evaluate(shim)
         page.add_script_tag(content=js)
         page.wait_for_function('!!cb.TouchStart',timeout=5000)
+        assert page.evaluate("!saved.returnSeat && !window.peer && !('回房' in labels)")
         page.evaluate("tap('局域网')")
         assert page.evaluate("udpClosed && probe.address==='255.255.255.255' && probe.port===4175")
         assert page.evaluate("'找到 192.168.2.5' in labels")
@@ -128,7 +137,25 @@ with sync_playwright() as pw:
             page.evaluate("cb.Hide();cb.Show()")
             web.locator("button").wait_for()
             page.wait_for_function("'准备继续' in labels")
+            # Destroy the runtime and all sockets, preserving only simulated wx storage.
+            page.goto(base+'remake-assets/manifest.json')
+            page.set_content('<base href="/wx-test/"><body style="margin:0"></body>')
+            page.evaluate(shim)
+            page.add_script_tag(content=js)
+            page.wait_for_function("'回房' in labels")
+            page.evaluate("tap('回房')")
+            assert page.evaluate("!window.peer && '原局域网主机 192.168.2.5' in labels")
+            assert page.evaluate("v=>('回到房间 '+v) in labels", code)
+            page.evaluate("tap('确认')")
+            page.wait_for_function("'准备继续' in labels && 'UZI 99' in labels")
+            assert page.evaluate("destination==='ws://192.168.2.5:4174/play'")
+            web.locator("button").click()
+            page.evaluate("tap('准备继续')")
+            page.wait_for_function("'射击' in labels")
+            page.evaluate("window.labels={};cb.WindowResize();tap('暂停')")
+            page.wait_for_function("'准备继续' in labels")
             page.evaluate("tap('退出')")
+            assert page.evaluate("!saved.returnSeat")
             web.wait_for_function("document.querySelector('#summary').textContent.includes('队友已退出')")
             page.evaluate("window.labels={};cb.WindowResize();tap('建房')")
             page.wait_for_function("'邀请' in labels")

@@ -20,11 +20,15 @@
 
 ## 微信与网页合作联机
 
-在初始选图界面点“建房”使用当前地图和新手难度，或点“加入”输入网页显示的九位房间号。双方准备后，小游戏只上传本机触摸输入，使用服务端快照绘制。暂停、退房与重连复用网页会话。主动退出会结束双方对局，断线仅在原进程保留席位。
+在初始选图界面点“建房”使用当前地图和新手难度，或点“加入”输入网页显示的九位房间号。双方准备后，小游戏只上传本机触摸输入，使用服务端快照绘制。暂停、退房与重连复用网页会话。主动退出会结束双方对局。
+
+小游戏进程重启后，选图界面的“回房”可恢复最近一次联机席位。核对房号和原主机，在同一个可信网络内点“确认”。恢复后双方重新准备。点“放弃”只清除本机记录。切换 Wi-Fi 后同一个私网地址可能指向另一台电脑，无法核实时请放弃恢复。
+
+本机缓存房号、随机席位标识、原服务地址和保存时间，联机期间约每 10 秒更新一次。启动时丢弃超过 40 秒或地址校验不通过的记录。只有玩家确认后才连接原服务。服务端断线保留期仍为 30 秒，入口可见时座位也可能已过期。退出或会话结束会清除记录。缓存不可用时仍可在原进程内重连。
 
 - [wx.connectSocket](https://developers.weixin.qq.com/minigame/dev/api/network/websocket/wx.connectSocket.html) 使用 SocketTask 和 boxhead-v1 子协议。默认地址 ws://127.0.0.1:5174/play 仅用于电脑本地模拟，手机回环地址不能连接电脑。构建时可通过 WECHAT_SOCKET 环境变量指定同一服务的 wss 地址，路径为 /play。真实环境的服务域名、证书、平台权限和网络可达性均未验证。勿将开发服务器直接暴露到公网。
 - 点击“邀请”才调用 [wx.shareAppMessage](https://developers.weixin.qq.com/minigame/dev/api/share/wx.shareAppMessage.html)，携带 room 查询参数。通过 [启动参数](https://developers.weixin.qq.com/minigame/dev/api/base/app/life-cycle/wx.getLaunchOptionsSync.html) 和 [回到前台事件](https://developers.weixin.qq.com/minigame/dev/api/base/app/life-cycle/wx.onShow.html) 读取房间号，点“受邀”确认加入。邀请不能更改服务器地址。模拟测试仅记录分享参数，不发给联系人。
-- 本地运行 npm run remake，再运行 python tests/wechat.py --online。测试用 wx 接口模拟层将两份构建分别接入真实本机房间服务，覆盖网页和小游戏互为房主、准备、操作、掉线恢复、切后台、退出以及邀请参数入房。
+- 本地运行 npm run remake，再运行 python tests/wechat.py --online。测试用 wx 接口模拟层将两份构建分别接入真实本机房间服务，覆盖网页和小游戏互为房主、准备、操作、掉线恢复、切后台、退出以及邀请参数入房。模拟冷启动会销毁页面与连接，仅保留模拟存储，再验证确认回房、原席位弹药、继续对局与退出清理。
 
 ## 局域网选服
 

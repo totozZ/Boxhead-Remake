@@ -1,6 +1,7 @@
 import type { RoomSocket } from '../remake/session';
 
 declare const __SOCKET_URL__: string;
+export const defaultEndpoint = __SOCKET_URL__;
 interface Task {
   send(options: {data: string; fail(): void; complete(): void}): void;
   close(options: object): void;
