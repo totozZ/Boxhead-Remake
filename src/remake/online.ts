@@ -48,9 +48,17 @@ export function connectRoom(code: string, hooks: RoomHooks) {
   }, resumeKey);
   const online = () => room.network(true);
   const offline = () => room.network(false);
+  // A suspended tab may miss the online event, including a back/forward cache restore.
+  const foreground = () => {
+    if (!document.hidden && navigator.onLine) online();
+  };
+  document.addEventListener('visibilitychange', foreground);
+  window.addEventListener('pageshow', foreground);
   window.addEventListener('online', online);
   window.addEventListener('offline', offline);
   document.querySelector('#back')!.addEventListener('click', () => {
+    document.removeEventListener('visibilitychange', foreground);
+    window.removeEventListener('pageshow', foreground);
     window.removeEventListener('online', online);
     window.removeEventListener('offline', offline);
     room.leave();

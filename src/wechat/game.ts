@@ -27,6 +27,7 @@ declare const wx: {
     safeArea?: { left: number; right: number; top: number; bottom: number } };
   getStorageSync(key: string): unknown;
   setStorageSync(key: string, value: unknown): void;
+  getNetworkType?(options: {success(result: { networkType: string }): void; fail(): void}): void;
   onNetworkStatusChange?(cb: (event: { isConnected: boolean }) => void): void;
   onHide(cb: () => void): void;
   onShow(cb: (event?: Launch) => void): void;
@@ -538,9 +539,39 @@ async function boot() {
   }
   receive(wx.getLaunchOptionsSync?.());
   draw();
-  wx.onNetworkStatusChange?.(({ isConnected }) => net?.network(isConnected));
-  wx.onHide(() => { cancelSearch?.(); lanMenu = enteringIP = false; visible = false; net?.pause(); pause(); });
-  wx.onShow(options => { visible = true; receive(options); resize(); drawScene(); });
+  let networkRevision = 0;
+  wx.onNetworkStatusChange?.(({ isConnected }) => {
+    networkRevision++;
+    net?.network(isConnected);
+  });
+  wx.onHide(() => {
+    networkRevision++;
+    cancelSearch?.();
+    lanMenu = enteringIP = false;
+    visible = false;
+    net?.pause();
+    pause();
+  });
+  wx.onShow(options => {
+    visible = true;
+    receive(options);
+    resize();
+    drawScene();
+    const roomSession = net;
+    if (!roomSession) return;
+    const revision = ++networkRevision;
+    // A delayed result must never override a newer disconnect or wake another room.
+    const probe = () => {
+      if (visible && net === roomSession && revision === networkRevision) roomSession.network(true);
+    };
+    if (!wx.getNetworkType) return probe();
+    try {
+      wx.getNetworkType({
+        success({networkType}) { if (networkType !== 'none') probe(); },
+        fail: probe,
+      });
+    } catch { probe(); }
+  });
   wx.onWindowResize(() => { resize(); draw(); });
   requestAnimationFrame(frame);
 }

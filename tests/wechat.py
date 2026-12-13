@@ -46,6 +46,10 @@ with sync_playwright() as pw:
           const callbacks = window.cb = {};
           window.labels = {}; window.plays = []; window.saved = JSON.parse(sessionStorage.wxStore || '{}');
           window.wx = {
+            getNetworkType({success}) {
+              if (window.deferNetwork) window.replyNetwork=success;
+              else success({networkType:window.networkType || 'wifi'});
+            },
             createUDPSocket() {
               let recv;
               return {
@@ -198,6 +202,21 @@ with sync_playwright() as pw:
             page.evaluate("window.labels={};cb.NetworkStatusChange({isConnected:true})")
             page.wait_for_function("'正在重连' in labels")
             page.wait_for_function("'准备继续' in labels")
+            page.evaluate("""() => {
+              window.oldPeer=peer; window.labels={};
+              cb.Hide(); cb.NetworkStatusChange({isConnected:false});
+              window.networkType='none'; cb.Show();
+              if(peer!==oldPeer) throw Error('Reconnected offline');
+              window.deferNetwork=true; cb.Hide(); cb.Show();
+              cb.NetworkStatusChange({isConnected:false});
+              replyNetwork({networkType:'wifi'});
+              if(peer!==oldPeer) throw Error('Accepted stale network query');
+              window.deferNetwork=false; window.networkType='wifi';
+              cb.Hide(); window.labels={}; cb.Show();
+            }""")
+            assert page.evaluate("peer!==oldPeer")
+            page.wait_for_function("'准备继续' in labels")
+            assert page.evaluate("sceneCanvas.toDataURL()") == web.locator("canvas").first.evaluate("c=>c.toDataURL()")
             web.locator("button").click()
             page.evaluate("window.labels={};cb.WindowResize();tap('准备继续')")
             page.wait_for_function("'射击' in labels")

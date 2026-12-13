@@ -106,6 +106,25 @@ with sync_playwright() as pw:
     b.evaluate("dispatchEvent(new Event('online'))")
     assert b.evaluate("oldPeer!==peer")
     expect(b.locator('button')).to_have_text('准备继续')
+    # Miss the online event while suspended. Remain offline until the next foreground check.
+    b.evaluate('''() => {
+      window.oldPeer=peer;
+      Object.defineProperty(document,'hidden',{value:true,configurable:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+      dispatchEvent(new Event('offline'));
+      Object.defineProperty(navigator,'onLine',{value:false,configurable:true});
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }''')
+    expect(b.locator('strong')).to_have_text('网络已断开')
+    assert b.evaluate('peer===oldPeer')
+    b.evaluate("delete navigator.onLine;document.dispatchEvent(new Event('visibilitychange'))")
+    assert b.evaluate("peer!==oldPeer")
+    expect(b.locator('button')).to_have_text('准备继续')
+    b.evaluate("window.oldPeer=peer;dispatchEvent(new Event('offline'));dispatchEvent(new Event('pageshow'))")
+    assert b.evaluate("peer!==oldPeer")
+    expect(b.locator('button')).to_have_text('准备继续')
+    assert a.locator('canvas').first.evaluate('c=>c.toDataURL()') == b.locator('canvas').first.evaluate('c=>c.toDataURL()')
     assert not errors, errors
     browser.close()
     print('Delayed inputs, gaps, duplicate frames, reconnect and idle traffic passed')
