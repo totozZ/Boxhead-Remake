@@ -332,6 +332,10 @@ function connect(value: string, resumeKey = '') {
         saveSeat({...returning, saved: Date.now()});
     },
     end() { code = ''; saveSeat(); },
+    rehost(settings) {
+      net = undefined;
+      connect(settings);
+    },
     lobby(label, message, button) {
       pause();
       if (!button || button === '重试') canChoose = false;

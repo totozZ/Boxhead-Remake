@@ -24,6 +24,7 @@ export function connectRoom(code: string, hooks: RoomHooks) {
     ...hooks,
     stats(text) { info.textContent = text; },
     end: forgetSeat,
+    rehost(settings) { location.replace(roomURL(settings)); },
     seat(code, _index, key) {
       history.replaceState({code, key}, '', roomURL(code));
       invite.hidden = false;

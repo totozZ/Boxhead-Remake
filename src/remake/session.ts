@@ -5,6 +5,7 @@ import { isCharacter, type Character } from './characters';
 
 export type RoomHooks = {
   preferred?: Character;
+  rehost?: (settings: string) => void;
   roster?: (players: Character[], canChoose: boolean) => void;
   lobby: (title: string, status: string, action: string) => void;
   start: (reset: boolean) => void;
@@ -34,7 +35,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
   let lastMessage = Date.now(), measured = lastMessage;
   let lastSnapshot = lastMessage, retired = false;
   let snapshotRate = 0;
-  let retryable = false, offline = false;
+  let retryable = false, offline = false, canRehost = false;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let probeTimer: ReturnType<typeof setTimeout> | undefined;
   function cancelWakeups() {
@@ -196,7 +197,9 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         const reasons: Record<string,string> = { full: '房间已满', missing: '未找到房间', expired: '重连超时',
           'host-left': '房主已退出', 'guest-left': '队友已退出', map: '地图加载失败',
           replaced: '已在其他页面恢复对局' };
-        hooks.lobby('联机结束', reasons[e.reason] ?? '连接失败，请返回主菜单重试', '');
+        canRehost = !!hooks.rehost && ['expired','missing','host-left','guest-left'].includes(e.reason);
+        const reason = e.reason === 'missing' && key ? '原房间已关闭' : reasons[e.reason];
+        hooks.lobby('联机结束', reason ?? '连接失败，请返回主菜单重试', canRehost ? '建新房' : '');
         return;
       }
       if (offline) {
@@ -259,6 +262,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       }
     },
     leave() {
+      canRehost = false;
       cancelWakeups();
       stopped = true;
       clearInterval(timer);
@@ -266,6 +270,12 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       socket?.close();
     },
     ready() {
+      if (canRehost) {
+        canRehost = false;
+        // Carry only the map and difficulty. Never reuse the old seat or invitation.
+        hooks.rehost?.(code.slice(0,3));
+        return;
+      }
       if (stopped) return;
       if (!retryable && !offline) {
         if (!active) send({ type: waiting ? 'unready' : 'ready', epoch: lobbyEpoch });

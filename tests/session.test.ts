@@ -12,7 +12,7 @@ function setup(resumeKey = '') {
   const state = vi.fn();
   const stats = vi.fn();
   const roster = vi.fn();
-  const lobby = vi.fn(), end = vi.fn();
+  const lobby = vi.fn(), end = vi.fn(), rehost = vi.fn();
   const client = session(resumeKey ? '010123456' : '010', () => {
     const socket: RoomSocket = {
       readyState: 1, bufferedAmount: 0, send: data => sent.push(data),
@@ -20,14 +20,14 @@ function setup(resumeKey = '') {
     };
     sockets.push(socket);
     return socket;
-  }, { state, lobby, start: vi.fn(), end, seat: vi.fn(), stats,
+  }, { state, lobby, rehost, start: vi.fn(), end, seat: vi.fn(), stats,
     preferred: 'Bambo', roster }, resumeKey);
   const socket = sockets[0];
   const message = (value: object) => socket.onmessage!({data: JSON.stringify(value)});
   if (resumeKey) socket.onopen!();
   message({type:'seat',key:'resume',code:'010123456',index:0});
   if (!resumeKey) message({type:'start',epoch:1,ticks:0});
-  return { socket, sockets, client, message, sent, state, stats, roster, lobby, end };
+  return { socket, sockets, client, message, sent, state, stats, roster, lobby, end, rehost };
 }
 
 it('recovers once when only heartbeats and duplicate frames arrive without a close callback', () => {
@@ -138,7 +138,7 @@ it('preserves the seat after automatic retries and stops on definitive expiry', 
   expect(JSON.parse(sent.at(-1)!)).toMatchObject({type:'join',key:'resume',code:'010123456'});
   retry.onclose!({code:4000,reason:'expired'});
   expect(end).toHaveBeenCalledOnce();
-  expect(lobby).toHaveBeenLastCalledWith('联机结束','重连超时','');
+  expect(lobby).toHaveBeenLastCalledWith('联机结束','重连超时','建新房');
   client.ready();
   expect(sockets).toHaveLength(14);
 });
@@ -371,4 +371,26 @@ it('checks a changed network without replacing a responsive socket', () => {
   expect(socket.close).toHaveBeenCalledOnce();
   expect(sockets).toHaveLength(2);
   client.leave();
+});
+
+it('offers a fresh room only on explicit request after a lost room', () => {
+  const {socket,client,rehost,lobby,end} = setup('resume');
+  socket.onclose!({code:4000,reason:'missing'});
+  expect(end).toHaveBeenCalledOnce();
+  expect(lobby).toHaveBeenLastCalledWith('联机结束','原房间已关闭','建新房');
+  client.network(true);
+  expect(rehost).not.toHaveBeenCalled();
+  client.ready();
+  client.ready();
+  expect(rehost).toHaveBeenCalledExactlyOnceWith('010');
+});
+
+it('never rehosts from a replaced seat or after leaving', () => {
+  for (const reason of ['replaced','expired']) {
+    const {client,socket,rehost} = setup();
+    socket.onclose!({code:4002,reason});
+    if (reason === 'expired') client.leave();
+    client.ready();
+    expect(rehost).not.toHaveBeenCalled();
+  }
 });

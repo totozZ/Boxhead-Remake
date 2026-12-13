@@ -286,6 +286,16 @@ with sync_playwright() as pw:
             web.wait_for_function("document.querySelector('output').textContent.includes('WAVE 20')")
             page.evaluate("tap('暂停')")
             page.wait_for_function("'准备继续' in labels")
+            page.evaluate("window.previousSeat=saved.returnSeat;tap('退出')")
+            web.wait_for_function("document.querySelector('#summary').textContent.includes('房主已退出')")
+            page.evaluate("v=>{window.labels={};cb.Show({query:{room:v}});tap('受邀')}",second)
+            page.wait_for_function("'未找到房间' in labels && '建新房' in labels")
+            assert page.evaluate("!saved.returnSeat")
+            page.evaluate("window.labels={};cb.WindowResize();tap('建新房')")
+            page.wait_for_function("'邀请' in labels")
+            assert page.evaluate("""saved.returnSeat.code.startsWith('182') &&
+              previousSeat.key!==saved.returnSeat.key && destination===previousSeat.endpoint &&
+              'BIG ONE · 专家 · 第 20 波' in labels && 'P1  BERT  ›' in labels""")
             page.evaluate("tap('退出')")
             web.goto(base+'?mode=coop&room=1')
             web.locator("#host").click()
