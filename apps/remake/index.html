@@ -307,6 +307,18 @@
         #pad #pause-touch { left: 8vw; }
       }
     }
+    #network { display: flex; justify-content: center; flex-wrap: wrap; gap: 5px; }
+    #network input, #network a, #invite { background: #162832; border: 1px solid #58c8ec; color: white; padding: 8px; text-decoration: none; }
+    #network input[type=button], #invite { cursor: pointer; }
+    #network [hidden], #network[hidden], #invite[hidden] { display: none; }
+    #network { max-width: 94vw; }
+    #network #code { width: 115px; }
+    .online #panel nav, .online #characters, .online #rules, .online #panel .options { display: none; }
+    .online #summary { font-size: 15px; }
+    #netinfo { color: #76dbff; font: 12px monospace; }
+    #netinfo:empty { display: none; }
+    #online-link { position: absolute; bottom: 4%; left: 4%; color: #7e1813; font: bold 2.7cqw Arial; }
+    #home:has(details[open]) #online-link { display: none; }
   </style>
   <div id="home" hidden aria-label="主菜单">
     <img class="backdrop" data-symbol="198" alt="" />
@@ -322,6 +334,7 @@
         <p>单人可用两套按键移动和射击。P 暂停或继续，R 重开。</p>
       </details>
     </div>
+    <a id="online-link" href="?mode=coop#network">双人联机 · ONLINE</a>
     <small>A SEAN COOPER GAME</small>
     <div class="missing" hidden>菜单素材缺失，请先运行 npm run extract</div>
   </div>
@@ -343,6 +356,11 @@
       <div id="panel">
         <strong>LOADING</strong>
         <div id="summary"></div>
+        <div id="network" hidden>
+          <a id="host">创建联机房间</a>
+          <input id="code" type="text" inputmode="numeric" maxlength="9" placeholder="9 位房间号" />
+          <input id="join" type="button" value="加入" />
+        </div>
         <nav aria-label="选择地图并新开一局"></nav>
         <div id="characters" role="radiogroup" aria-label="选择角色"></div>
         <div id="rules" class="options" hidden>
@@ -361,6 +379,7 @@
           <label title="仅影响玩家受到的射击和爆炸，近战和火球仍有效"><input id="damage" type="checkbox" checked />射击与爆炸伤害</label>
           <input type="button" id="reset-rules" value="恢复默认规则" />
         </div>
+        <input type="button" id="invite" hidden value="复制邀请链接" />
         <button hidden>开始游戏</button>
         <div class="options">
           <input type="button" id="edit-keys" disabled value="按键设置" />
@@ -376,6 +395,7 @@
         >HP <i><span></span></i></b
       ><b id="gun">PISTOL ∞</b><b id="second" hidden><i><span></span></i> <b id="gun2"></b></b><b id="next"></b><b id="kills">0 / 10</b>
     </aside>
+    <div id="netinfo"></div>
     <footer>
       <div id="controls">方向键 / WASD 移动　空格 / 斜杠 射击　1–3 或 , . 切换　P 暂停　R 重开</div><output
       ></output>

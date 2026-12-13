@@ -1,0 +1,142 @@
+import { randomBytes, randomInt } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import type { Server } from 'node:http';
+import { WebSocketServer, WebSocket } from 'ws';
+import { Game, type Input } from '../src/remake/core';
+import { snapshot } from '../src/remake/snapshot';
+
+const idle = (): Input => ({ x: 0, y: 0, fire: false });
+type Seat = {
+  key: string; socket?: WebSocket; ready: boolean; input: Input; last: number;
+};
+type Room = { code: string; seats: Seat[]; game?: Game; finished: boolean; ending: number };
+const send = (ws: WebSocket | undefined, data: unknown) => {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
+};
+
+export function attachRooms(server: Server) {
+  const hub = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+  const rooms = new Map<string, Room>();
+  server.on('upgrade', (req, socket, head) => {
+    if (req.url !== '/play') return;
+    if (!['http://', 'https://'].some(p => req.headers.origin === p + req.headers.host))
+      return socket.destroy();
+    hub.handleUpgrade(req, socket, head, ws => hub.emit('connection', ws, req));
+  });
+  function closeRoom(r: Room, reason: string) {
+    rooms.delete(r.code);
+    for (const s of r.seats) s.socket?.close(4001, reason);
+  }
+  function lobby(r: Room) {
+    for (const s of r.seats) {
+      s.input = idle();
+      send(s.socket, { type: 'lobby', seats: r.seats.map(p => !p.socket ? 'offline' : p.ready ? 'ready' : 'waiting'),
+        finished: r.finished, ticks: r.game?.ticks ?? 0, score: r.game?.score ?? 0 });
+    }
+  }
+  hub.on('connection', ws => {
+    let room: Room | undefined;
+    let seat: Seat | undefined;
+    const timeout = setTimeout(() => ws.close(4000, 'timeout'), 8000);
+    ws.on('error', () => ws.terminate());
+    ws.on('message', raw => {
+      let m;
+      try { m = JSON.parse(raw.toString()); } catch { return ws.close(4000, 'invalid'); }
+      if (!m || typeof m !== 'object') return ws.close(4000, 'invalid');
+      if (!room || !seat) {
+        if (m.type !== 'join' || typeof m.code !== 'string') return ws.close(4000, 'invalid');
+        let code = m.code;
+        if (/^(0[1-9]|1[0-8])[0-3]$/.test(code)) {
+          if (m.key) return ws.close(4000, 'invalid');
+          if (rooms.size >= 64) return ws.close(4000, 'busy');
+          do { code = m.code + randomInt(100000, 1000000); } while (rooms.has(code));
+          rooms.set(code, { code, seats: [], finished: false, ending: 0 });
+        }
+        const r = rooms.get(code);
+        if (!r) return ws.close(4000, 'missing');
+        let s = r.seats.find(p => p.key === m.key);
+        if (!s) {
+          if (r.seats.length >= 2 || m.key) return ws.close(4000, 'full');
+          s = { key: randomBytes(20).toString('hex'), input: idle(), last: Date.now(), ready: false };
+          r.seats.push(s);
+        }
+        if (s.socket) s.socket.terminate();
+        room = r;
+        seat = s;
+        s.socket = ws;
+        s.last = Date.now();
+        clearTimeout(timeout);
+        send(ws, { type: 'seat', code, index: r.seats.indexOf(s), key: s.key });
+        lobby(r);
+        return;
+      }
+      if (seat.socket !== ws || !rooms.has(room.code)) return;
+      seat.last = Date.now();
+      if (m.type === 'ping') return send(ws, { type: 'pong', time: m.time });
+      if (m.type === 'leave') return closeRoom(room, seat === room.seats[0] ? 'host-left' : 'guest-left');
+      if (m.type === 'pause') {
+        for (const s of room.seats) s.ready = false;
+        lobby(room);
+      }
+      if (m.type === 'ready' && !seat.ready) {
+        seat.ready = true;
+        lobby(room);
+        if (room.seats.length !== 2 || !room.seats.every(s => s.ready && s.socket)) return;
+        if (!room.game || room.finished) {
+          const id = Number(room.code.slice(0, 2));
+          try {
+            const file = 'room' + (id === 12 ? '' : '-' + id) + '.json';
+            const map = JSON.parse(readFileSync('.local/web/remake-assets/' + file, 'utf8'));
+            const { origins, devilHands } = JSON.parse(readFileSync('.local/web/remake-assets/room.json', 'utf8'));
+            room.game = new Game({ ...map, origins, devilHands }, randomInt(0x7fffffff), randomInt(0x7fffffff),
+              { coop: true, difficulty: Number(room.code[2]) });
+          } catch { return closeRoom(room, 'map'); }
+          room.finished = false;
+          room.ending = 0;
+        }
+        for (const s of room.seats) send(s.socket, { type: 'start', ticks: room.game.ticks });
+      }
+      if (m.type === 'input' && seat.ready && [-1,0,1].includes(m.x) && [-1,0,1].includes(m.y)) {
+        seat.input = { x: m.x, y: m.y, fire: seat.input.fire || m.fire === true, held: m.held === true,
+          weapon: [1,2,3].includes(m.weapon) ? m.weapon : seat.input.weapon };
+      }
+    });
+    ws.on('close', () => {
+      clearTimeout(timeout);
+      if (!seat || !room || seat.socket !== ws) return;
+      seat.socket = undefined;
+      seat.last = Date.now();
+      for (const s of room.seats) s.ready = false;
+      lobby(room);
+    });
+  });
+  const timer = setInterval(() => {
+    for (const r of rooms.values()) {
+      const now = Date.now();
+      if (r.seats.some(s => !s.socket && now - s.last > 30000)) {
+        closeRoom(r, 'expired');
+        continue;
+      }
+      for (const s of r.seats) if (now - s.last > 10000) s.socket?.terminate();
+      const g = r.game;
+      if (!g || r.finished || !r.seats.every(s => s.socket && s.ready)) continue;
+      g.step(r.seats[0].input, r.seats[1].input);
+      const data = JSON.stringify({ type: 'state', state: snapshot(g) });
+      for (const s of r.seats) {
+        s.input.fire = false;
+        s.input.weapon = undefined;
+        if (s.socket!.bufferedAmount < 131072) s.socket!.send(data);
+      }
+      if (g.result && ++r.ending >= 16) {
+        r.finished = true;
+        for (const s of r.seats) s.ready = false;
+        lobby(r);
+      }
+    }
+  }, 40);
+  server.on('close', () => {
+    clearInterval(timer);
+    for (const ws of hub.clients) ws.terminate();
+    hub.close();
+  });
+}

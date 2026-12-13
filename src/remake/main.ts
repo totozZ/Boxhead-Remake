@@ -1,4 +1,6 @@
 /// <reference types="vite/client" />
+import { connectRoom, roomURL } from './online';
+import { applySnapshot } from './snapshot';
 import { bindTouch } from './browser-touch';
 import { bindControls, keyName } from './controls';
 import { bindAudio, SoundMixer } from './audio';
@@ -70,6 +72,24 @@ async function boot() {
     [18, 'Big One'],
   ]);
   const params = new URLSearchParams(location.search);
+  const onlineCode = params.get('online') ?? '';
+  const online = /^(0[1-9]|1[0-8])[0-3]([0-9]{6})?$/.test(onlineCode);
+  if (online) {
+    for (const key of [...params.keys()]) params.delete(key);
+    params.set('mode', 'coop');
+    params.set('room', String(Number(onlineCode.slice(0, 2))));
+    params.set('difficulty', onlineCode[2]);
+    document.body.classList.add('online');
+  }
+  let net: ReturnType<typeof connectRoom> | undefined;
+  const network = document.querySelector<HTMLElement>('#network')!;
+  const code = document.querySelector<HTMLInputElement>('#code')!;
+  function join() {
+    if (/^(0[1-9]|1[0-8])[0-3][0-9]{6}$/.test(code.value)) location.assign(roomURL(code.value));
+    else { code.setCustomValidity('请输入完整的 9 位房间号'); code.reportValidity(); }
+  }
+  code.oninput = () => code.setCustomValidity('');
+  document.querySelector<HTMLInputElement>('#join')!.onclick = join;
   const preferenceKey = 'boxhead-remake.selection.v1';
   function savedSelection(): Record<string, string> {
     try {
@@ -179,7 +199,7 @@ async function boot() {
   const selected = params.get('character');
   renderer.character = characters.find((name) => name === selected) ?? 'Swat';
   function remember(room: number) {
-    if (replay) return;
+    if (replay || online) return;
     const data = savedSelection();
     data['room-' + mode.value] = String(room);
     data.character = renderer.character;
@@ -206,6 +226,9 @@ async function boot() {
   partnerChoice.prepend(partnerCard);
   function updateLinks() {
     partnerCard.style.backgroundImage = 'url(/remake-assets/portrait-' + (skin2.selectedIndex + 1) + '.png)';
+    if (!game.ticks && !replay && !online) button.textContent = mode.value === 'coop' ? '开始本地合作' : '开始游戏';
+    network.hidden = online || mode.value !== 'coop' || (!!game.ticks && !game.result);
+    document.querySelector<HTMLAnchorElement>('#host')!.href = roomURL(String(number).padStart(2, '0') + difficulty.value);
     partnerChoice.hidden = mode.value === 'solo';
     renderer.swapped = mode.value === 'duel' && left.value === 'p2';
     left.closest('label')!.hidden = target.closest('label')!.hidden = mode.value !== 'duel';
@@ -290,7 +313,7 @@ async function boot() {
     draw();
   });
   const touch = bindTouch(() => {
-    if (running) show('PAUSED', '继续游戏');
+    if (running) pauseGame();
   });
   const keys = new Set<string>();
   const pressed = new Set<string>();
@@ -303,6 +326,10 @@ async function boot() {
     fire = false;
     weapon = weapon2 = undefined;
   }
+  function pauseGame() {
+    if (net) { clear(); net.pause(); }
+    else show('PAUSED', '继续游戏');
+  }
   function show(label: string, action: string) {
     running = false;
     mixer.stop();
@@ -310,6 +337,7 @@ async function boot() {
     clear();
     panel.classList.toggle('replay', !label && game.ticks > 0);
     rules.hidden = !!game.ticks && !game.result;
+    network.hidden = online || mode.value !== 'coop' || rules.hidden;
     panel.hidden = false;
     title.textContent = label;
     summary.textContent = label && (game.ticks || game.target)
@@ -317,7 +345,7 @@ async function boot() {
         '\n第 ' + game.wave + ' 波　生存 ' + (game.ticks / game.rate).toFixed(1) + ' 秒'
       : '';
     button.hidden = false;
-    button.textContent = action;
+    button.textContent = !online && !label && mode.value === 'coop' ? '开始本地合作' : action;
   }
   function start(reset = false) {
     remember(number);
@@ -334,13 +362,18 @@ async function boot() {
     running = true;
     panel.hidden = true;
   }
-  button.onclick = () => start();
+  button.onclick = () => net ? net.ready() : start();
   window.onblur = () => {
-    if (running) show('PAUSED', '继续游戏');
+    if (running) pauseGame();
   };
   window.onkeyup = (e) => keys.delete(e.code);
   window.onkeydown = (e) => {
     if (dialog.open || e.defaultPrevented) return;
+    if (!running && e.target === code) {
+      if (e.code === 'Enter') join();
+      return;
+    }
+    if (online && (!running || e.code === 'KeyR')) return;
     if (!running && e.target instanceof HTMLInputElement && e.target.type === 'button' &&
         (e.code === 'Space' || e.code === 'Enter')) return;
     if (!running && e.target instanceof HTMLSelectElement &&
@@ -371,7 +404,7 @@ async function boot() {
       return;
     }
     if (k === 'KeyP' && running) {
-      show('PAUSED', '继续游戏');
+      pauseGame();
       return;
     }
     if (!running) {
@@ -383,14 +416,15 @@ async function boot() {
     if (k === 'Digit1') weapon = 1;
     if (k === 'Digit2') weapon = 2;
     if (k === 'Digit3') weapon = 3;
-    if (k === p1.next_weapon) weapon = game.cycle(1);
-    if (k === p1.prev_weapon) weapon = game.cycle(-1);
+    if (k === p1.next_weapon) weapon = game.cycle(1, game.team[net?.index ?? 0]);
+    if (k === p1.prev_weapon) weapon = game.cycle(-1, game.team[net?.index ?? 0]);
     if (k === p2.next_weapon || k === p2.prev_weapon) {
       const direction = k === p2.next_weapon ? 1 : -1;
-      if (game.partner) weapon2 = game.cycle(direction, game.partner);
+      if (net) weapon = game.cycle(direction, game.team[net.index]);
+      else if (game.partner) weapon2 = game.cycle(direction, game.partner);
       else weapon = game.cycle(direction);
     }
-    if ((!game.partner && k === p2.shoot) || k === p1.shoot) fire = true;
+    if (((net || !game.partner) && k === p2.shoot) || k === p1.shoot) fire = true;
   };
   const down = (a: string, b: string) =>
     keys.has(a) || keys.has(b) || pressed.has(a) || pressed.has(b);
@@ -463,12 +497,12 @@ async function boot() {
       if (elapsed >= 1000 / game.rate) {
         while (elapsed >= 1000 / game.rate) {
           elapsed -= 1000 / game.rate;
-          const coop = !!game.partner;
+          const coop = !!game.partner && !net;
           const held = (code: string) => keys.has(code) || pressed.has(code);
           const finger = touch.sample();
-          if (finger.cycle) weapon = game.cycle(1);
+          if (finger.cycle) weapon = game.cycle(1, game.team[net?.index ?? 0]);
           const moving = finger.x || finger.y;
-          game.step({
+          const input = {
             x: moving ? finger.x : coop ? +held(p1.right) - +held(p1.left) : down(p1.left, p2.left) ? -1 : +down(p1.right, p2.right),
             y: moving ? finger.y : coop ? +held(p1.down) - +held(p1.up) : down(p1.up, p2.up) ? -1 : +down(p1.down, p2.down),
             equalSpeed: equalSpeed.checked,
@@ -476,7 +510,9 @@ async function boot() {
             fire: fire || finger.fire,
             held: finger.held || (coop ? held(p1.shoot) : down(p2.shoot, p1.shoot)),
             weapon,
-          }, coop ? {
+          };
+          if (net) net.input(input);
+          else game.step(input, coop ? {
             x: +held(p2.right) - +held(p2.left),
             y: +held(p2.down) - +held(p2.up),
             fire: pressed.has(p2.shoot),
@@ -485,20 +521,20 @@ async function boot() {
             equalSpeed: equalSpeed.checked,
             spread: spread.checked,
           } : undefined);
-          renderer.stamp(game);
+          if (!net) renderer.stamp(game);
           weapon = weapon2 = undefined;
           pressed.clear();
-          if (game.result) ending++;
+          if (!net && game.result) ending++;
           fire = false;
-          for (const id of game.sounds) mixer.play(id);
+          if (!net) for (const id of game.sounds) mixer.play(id);
         }
-        draw();
+        if (!net) draw();
         if (ending >= 16) show(game.result, '重新开始');
       }
     }
     requestAnimationFrame(frame);
   }
-  if (import.meta.env.DEV && number === 12) {
+  if (!online && import.meta.env.DEV && number === 12) {
     const tick = Number(new URLSearchParams(location.search).get('replay'));
     if (Number.isInteger(tick) && tick > 0 && tick <= 4000) {
       const replaySpread =
@@ -514,7 +550,34 @@ async function boot() {
   }
   updateLegend();
   draw();
-  show('', game.ticks ? '继续回放后的游戏' : '开始游戏');
+  if (online) {
+    title.textContent = '正在连接';
+    controls.textContent = '方向键或 WASD 移动　空格或斜杠射击　P 双方暂停';
+    net = connectRoom(onlineCode, {
+      lobby(label, message, action) {
+        show(label, action);
+        summary.textContent = message;
+        button.hidden = !action;
+      },
+      start(reset) {
+        clear();
+        if (reset) {
+          game = newGame();
+          renderer.resetFloor(game.best);
+        }
+        running = true;
+        panel.hidden = true;
+        elapsed = 0;
+        previous = performance.now();
+      },
+      state(state) {
+        applySnapshot(game, state);
+        renderer.stamp(game);
+        draw();
+        for (const id of game.sounds) mixer.play(id);
+      },
+    });
+  } else show('', game.ticks ? '继续回放后的游戏' : '开始游戏');
   requestAnimationFrame(frame);
 }
 boot().catch((error) => {

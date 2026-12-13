@@ -10,6 +10,7 @@
     "test": "vitest run",
     "extract": "python tools/extraction/extract.py",
     "remake": "vite --config vite.remake.ts",
+    "preview:remake": "vite preview --config vite.remake.ts --port 4174 --strictPort",
     "build:remake": "tsc && vite build --config vite.remake.ts",
     "bench:routes": "node --experimental-transform-types tests/navigation-bench.mjs",
     "test:reference": "python tools/reference/sample.py && node --experimental-transform-types tests/reference.mjs",
@@ -17,9 +18,11 @@
   },
   "dependencies": {
     "@ruffle-rs/ruffle": "^0.6.0",
-    "peerjs": "^1.5.5"
+    "peerjs": "^1.5.5",
+    "ws": "^8.21.3"
   },
   "devDependencies": {
+    "@types/ws": "^8.18.1",
     "happy-dom": "^20.14.5",
     "typescript": "^5.8.0",
     "vite": "^6.2.0",
