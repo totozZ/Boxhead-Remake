@@ -34,6 +34,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
   let lastMessage = Date.now(), measured = lastMessage;
   let snapshotRate = 0;
   let retryable = false;
+  let lobbyEpoch = 0, waiting = false;
   function input(value: Input) {
     if (!active || socket.readyState !== 1) return;
     const now = Date.now();
@@ -111,13 +112,17 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         }
         const offline = m.seats.includes('offline');
         const ready = m.seats[index] === 'ready';
+        lobbyEpoch = m.epoch;
+        waiting = ready;
         const label = m.finished ? 'GAME OVER · ' + m.score : '房间 ' + code;
         const other = m.seats[1 - index];
         hooks.lobby(label, '你是 P' + (index + 1) + '　' +
           (offline ? '等待断线重连' : !other ? '等待好友加入' : other === 'ready' ? '队友已准备' : '队友未准备') +
           (ready ? '　已准备' : '') + '\n联机采用标准速度和规则，使用本机移动与射击键',
-          offline || ready ? '' : m.finished ? '再来一局' : m.ticks ? '准备继续' : '准备');
+          offline || (ready && other === 'ready') ? '' : ready ? '取消准备' :
+            m.finished ? '再来一局' : m.ticks ? '准备继续' : '准备');
       } else if (m.type === 'start') {
+        waiting = false;
         active = true;
         measured = Date.now();
         snapshotRate = frames = sent = received = 0;
@@ -193,7 +198,10 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     },
     ready() {
       if (stopped) return;
-      if (!retryable) return send({ type: 'ready' });
+      if (!retryable) {
+        if (!active) send({ type: waiting ? 'unready' : 'ready', epoch: lobbyEpoch });
+        return;
+      }
       retryable = false;
       attempts = 0;
       hooks.lobby('正在连接', '正在重新连接房间服务', '');

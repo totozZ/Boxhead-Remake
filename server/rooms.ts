@@ -111,7 +111,15 @@ export function attachRooms(server: Server, loadMap = localMap) {
         for (const s of room.seats) s.ready = false;
         lobby(room);
       }
+      if (m.type === 'unready') {
+        // A delayed lobby click must never pause an already started round.
+        if (!seat.ready || m.epoch !== room.epoch ||
+            (room.seats.length === 2 && room.seats.every(s => s.ready))) return;
+        seat.ready = false;
+        return lobby(room);
+      }
       if (m.type === 'ready' && !seat.ready) {
+        if (room.seats.some(s => !s.socket) || (m.epoch !== undefined && m.epoch !== room.epoch)) return;
         seat.ready = true;
         lobby(room);
         if (room.seats.length !== 2 || !room.seats.every(s => s.ready && s.socket)) return;

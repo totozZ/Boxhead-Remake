@@ -29,6 +29,25 @@ function setup(resumeKey = '') {
   return { socket, sockets, client, message, sent, state, stats, roster, lobby, end };
 }
 
+it('withdraws only confirmed readiness in the current lobby and ignores clicks after start', () => {
+  const {client,message,sent,lobby} = setup();
+  const room = {type:'lobby',epoch:4,ticks:75,seats:['waiting','waiting']};
+  message(room);
+  client.ready();
+  client.ready();
+  expect(sent.map(s=>JSON.parse(s))).toEqual(Array(2).fill({type:'ready',epoch:4}));
+  message({...room,seats:['ready','waiting']});
+  expect(lobby).toHaveBeenLastCalledWith(expect.any(String),expect.any(String),'取消准备');
+  client.ready();
+  expect(JSON.parse(sent.at(-1)!)).toEqual({type:'unready',epoch:4});
+  message(room);
+  expect(lobby).toHaveBeenLastCalledWith(expect.any(String),expect.any(String),'准备继续');
+  message({type:'start',epoch:5,ticks:75});
+  client.ready();
+  expect(sent).toHaveLength(3);
+  client.leave();
+});
+
 it('preserves the seat after automatic retries and stops on definitive expiry', () => {
   const {client,sockets,sent,lobby,end} = setup();
   for (let i=0; i<=12; i++) {

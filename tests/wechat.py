@@ -151,6 +151,13 @@ with sync_playwright() as pw:
             assert page.evaluate("share.query") == 'room='+code
             page.evaluate("tap('准备')")
             web.wait_for_function("document.querySelector('#summary').textContent.includes('队友已准备')")
+            page.wait_for_function("'取消准备' in labels")
+            page.evaluate("tap('取消准备')")
+            web.wait_for_function("document.querySelector('#summary').textContent.includes('队友未准备')")
+            page.evaluate("window.labels={};cb.WindowResize()")
+            page.wait_for_function("'P2  BERT  ›' in labels")
+            page.evaluate("tap('准备')")
+            web.wait_for_function("document.querySelector('#summary').textContent.includes('队友已准备')")
             page.evaluate("cb.Hide()")
             web.wait_for_function("document.querySelector('#summary').textContent.includes('队友未准备')")
             page.evaluate("window.labels={};cb.Show()")
