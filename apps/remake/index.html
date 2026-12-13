@@ -220,10 +220,61 @@
       align-content: end;
       padding: 12px;
     }
+    #home {
+      position: relative;
+      width: min(96vw, 128dvh, 960px);
+      aspect-ratio: 4 / 3;
+      overflow: hidden;
+      container-type: inline-size;
+      background: white;
+      color: #242424;
+    }
+    #home img { display: block; width: 100%; }
+    #home .backdrop { position: absolute; width: 102.2%; left: -1.1%; top: -1.45%; }
+    #home .logo { position: absolute; width: 70%; left: 15%; top: 1.4%; }
+    #modes { position: absolute; top: 43%; left: 22.5%; width: 55%; }
+    #modes a, #modes summary {
+      display: block; cursor: pointer; opacity: .63; list-style: none;
+      padding: .48cqw 0; transition: opacity .1s;
+    }
+    #modes :is(a,summary):is(:hover,:focus-visible) {
+      opacity: 1; filter: drop-shadow(.25cqw .3cqw .16cqw #0004);
+    }
+    #home small { position: absolute; bottom: 4%; right: 4%; font: 2.4cqw Impact, sans-serif; }
+    #modes details[open] {
+      position: absolute; inset: -2cqw -14cqw auto; background: #fff;
+      border: .4cqw solid #333; padding: 1.5cqw 3cqw; font: bold 2.1cqw/1.7 Arial, sans-serif;
+    }
+    #modes details[open] summary { opacity: 1; }
+    #modes details[open] img { width: 56%; margin: auto; }
+    #modes details[open] summary::after { content: '×'; position: absolute; right: 3%; top: 0; font-size: 4cqw; }
+    #modes p { margin: 1cqw 0; }
+    #home .missing { position: absolute; inset: 0; background: #fff; text-align: center; padding-top: 30%; }
+    #back { color: #eee; text-decoration: none; font-weight: bold; }
+    #back:hover { color: #ff6257; }
+    main:has(#panel[hidden]) #back { visibility: hidden; }
   </style>
+  <div id="home" hidden aria-label="主菜单">
+    <img class="backdrop" data-symbol="198" alt="" />
+    <img class="logo" data-symbol="10" alt="Boxhead" />
+    <div id="modes">
+      <a href="?mode=solo" title="单人游戏"><img data-symbol="208" alt="Single Play 单人游戏" /></a>
+      <a href="?mode=coop" title="本地合作"><img data-symbol="211" alt="Cooperative 本地合作" /></a>
+      <a href="?mode=duel" title="本地对战"><img data-symbol="214" alt="Death Match 本地对战" /></a>
+      <details>
+        <summary title="操作说明"><img data-symbol="217" alt="Instructions 操作说明" /></summary>
+        <p>单人守住一波波进攻。合作时两人共用视野，只要有人存活，队友就能复活。对战时各看一侧，先达到胜分的玩家获胜。</p>
+        <p>P1　方向键移动，斜杠射击，逗号和句号切换装备。<br/>P2　WASD 移动，空格射击，Q 和 E 切换装备。</p>
+        <p>单人可用两套按键移动和射击。P 暂停或继续，R 重开。</p>
+      </details>
+    </div>
+    <small>A SEAN COOPER GAME</small>
+    <div class="missing" hidden>菜单素材缺失，请先运行 npm run extract</div>
+  </div>
   <main>
     <header>
       <h1>BOXHEAD <em>REMAKE</em></h1>
+      <a id="back" href="./">‹ 主菜单</a>
       <b>12 / FOREST BOX · 僵尸与恶魔</b>
     </header>
       <div id="combo" aria-label="总分与当前倍率">

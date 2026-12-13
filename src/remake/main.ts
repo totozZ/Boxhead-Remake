@@ -26,7 +26,27 @@ const kills = document.querySelector('#kills')!;
 const status = document.querySelector('output')!;
 const canvas = document.querySelector('canvas')!;
 
+function mainMenu() {
+  document.title = 'Boxhead Remake · 主菜单';
+  document.querySelector('main')!.hidden = true;
+  const home = document.querySelector<HTMLElement>('#home')!;
+  home.hidden = false;
+  for (const image of home.querySelectorAll('img')) {
+    image.onerror = () => { home.querySelector<HTMLElement>('.missing')!.hidden = false; };
+    image.src = '/remake-assets/menu-' + image.dataset.symbol + '.png';
+  }
+  const help = home.querySelector('details')!;
+  const links = home.querySelectorAll('a');
+  help.ontoggle = () => {
+    for (const link of links) link.inert = help.open;
+  };
+  window.onkeydown = (e) => {
+    if (e.key === 'Escape') help.open = false;
+  };
+}
+
 async function boot() {
+  if (!location.search) return mainMenu();
   const levels = new Map([
     [1, 'Boxy'],
     [2, 'Buttons'],
@@ -93,7 +113,8 @@ async function boot() {
       url.searchParams.set('mode', mode.value);
       url.searchParams.set('skin2', skin2.value);
     } else {
-      url.searchParams.delete('mode');
+      if (url.searchParams.has('room')) url.searchParams.delete('mode');
+      else url.searchParams.set('mode', 'solo');
       url.searchParams.delete('skin2');
     }
     if (devils.checked) url.searchParams.delete('devils');

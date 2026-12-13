@@ -1,0 +1,35 @@
+from playwright.sync_api import sync_playwright, expect
+with sync_playwright() as pw:
+    browser = pw.chromium.launch()
+    page = browser.new_page(viewport={"width": 800, "height": 600})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto("http://127.0.0.1:5174/")
+    home = page.locator("#home")
+    expect(home).to_be_visible()
+    page.wait_for_function("Array.from(document.querySelectorAll('#home img')).every(i => i.naturalWidth > 0)")
+    page.screenshot(path=".local/main-menu.png")
+    page.locator("summary").click()
+    expect(page.locator("details p").first).to_be_visible()
+    page.screenshot(path=".local/instructions.png")
+    page.keyboard.press("Escape")
+    expect(page.locator("details p").first).to_be_hidden()
+    page.set_viewport_size({"width": 390, "height": 740})
+    page.locator("summary").click()
+    box = page.locator("details").bounding_box()
+    frame = home.bounding_box()
+    assert box["y"] + box["height"] <= frame["y"] + frame["height"]
+    page.mouse.click(box["x"] + box["width"] * .95, box["y"] + 12)
+    expect(page.locator("details p").first).to_be_hidden()
+    page.set_viewport_size({"width": 800, "height": 600})
+    for mode in ["solo", "coop", "duel"]:
+        page.locator(f'#modes a[href="?mode={mode}"]').click()
+        expect(page.locator("#mode")).to_have_value(mode)
+        page.locator("button").click()
+        expect(page.locator("#back")).to_be_hidden()
+        page.keyboard.press("p")
+        page.locator("#back").click()
+        expect(home).to_be_visible()
+    assert not errors, errors
+    browser.close()
+    print("Menu graphics, instructions and all three return paths passed")

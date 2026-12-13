@@ -7,6 +7,7 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto("http://127.0.0.1:5174/")
+    page.locator('#modes a[href="?mode=solo"]').click()
     links = page.locator("nav a")
     expect(links).to_have_count(18)
     for number in range(1, 19):

@@ -7,6 +7,7 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda error: errors.append(error.stack))
     page.goto("http://127.0.0.1:5174/")
+    page.locator('#modes a[href="?mode=duel"]').click()
     page.locator("#mode").select_option("duel")
     expect(page.locator("#target")).to_have_value("10")
     expect(page.locator("#difficulty")).to_be_hidden()

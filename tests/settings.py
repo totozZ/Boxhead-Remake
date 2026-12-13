@@ -7,6 +7,7 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda error: errors.append(error.stack))
     page.goto("http://127.0.0.1:5174/")
+    page.locator('#modes a[href="?mode=solo"]').click()
     difficulty = page.locator("#difficulty")
     speed = page.locator("#speed")
     devils = page.locator("#devils")
