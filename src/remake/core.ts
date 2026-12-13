@@ -157,6 +157,10 @@ export class Game {
   multiplier = 1;
   best = 1;
   private decay = 0;
+  get comboRatio() {
+    return this.multiplier <= 1 ? 0 : Math.max(0, this.decay / comboTicks(this.multiplier));
+  }
+  readonly awards: { x: number; y: number; points: number }[] = [];
   weapon: 1 | 2 = 1;
   ammo = 100;
   wave = 1;
@@ -484,7 +488,9 @@ export class Game {
     this.waveKills++;
     this.setMultiplier(this.multiplier + 1);
     const devil = z.kind === 'devil';
-    this.score += (devil ? 1000 : 100) * this.multiplier;
+    const points = (devil ? 1000 : 100) * this.multiplier;
+    this.score += points;
+    this.awards.push({ x: z.x, y: z.y, points });
     if (!devil) this.multikillTimer = comboTicks(++this.multikill) / 6;
     if ((devil || this.multikill % 5 === 0) && !this.wall(z.x, z.y)) {
       this.pickups.push({
@@ -928,6 +934,7 @@ export class Game {
     }
   }
   step(input: Input) {
+    this.awards.length = 0;
     this.sounds.length = 0;
     this.splats.length = 0;
     this.advanceWalls();

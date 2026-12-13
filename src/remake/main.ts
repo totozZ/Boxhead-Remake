@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { Actor, Game, fps } from './core';
-import { characters, load, Renderer } from './render';
+import { characters, load, Renderer, upgrades } from './render';
 
 const panel = document.querySelector<HTMLElement>('#panel')!;
 const title = document.querySelector('strong')!;
@@ -8,6 +8,11 @@ const button = document.querySelector('button')!;
 const spread = document.querySelector<HTMLInputElement>('#spread')!;
 const equalSpeed = document.querySelector<HTMLInputElement>('#equal-speed')!;
 const hp = document.querySelector('span')!;
+const summary = document.querySelector('#summary')!;
+const timer = document.querySelector<HTMLElement>('#timer')!;
+const score = document.querySelector('#score')!;
+const multiple = document.querySelector('#multiple')!;
+const next = document.querySelector('#next')!;
 const kills = document.querySelector('#kills')!;
 const status = document.querySelector('output')!;
 const canvas = document.querySelector('canvas')!;
@@ -104,6 +109,10 @@ async function boot() {
     panel.classList.toggle('replay', !label && game.ticks > 0);
     panel.hidden = false;
     title.textContent = label;
+    summary.textContent = label && game.ticks
+      ? '得分 ' + game.score + '　最高 ×' + game.best + '　击杀 ' + game.kills +
+        '\n第 ' + game.wave + ' 波　生存 ' + (game.ticks / fps).toFixed(1) + ' 秒'
+      : '';
     button.hidden = false;
     button.textContent = action;
   }
@@ -112,6 +121,7 @@ async function boot() {
       lastVoice?.pause();
       game = newGame();
       renderer.resetFloor();
+      draw();
     }
     previous = performance.now();
     elapsed = 0;
@@ -172,8 +182,11 @@ async function boot() {
           (game.best >= 3 ? 'AUTO ' : '') +
           '∞' +
           (game.best >= 5 ? '   [2] UZI' : '');
-    document.querySelector('#score')!.textContent =
-      game.score + '  ×' + game.multiplier;
+    score.textContent = String(game.score).padStart(12, '0');
+    multiple.textContent = '×' + game.multiplier;
+    timer.style.transform = 'scaleX(' + game.comboRatio + ')';
+    const upgrade = upgrades.find(([level]) => game.best < level);
+    next.textContent = upgrade ? '×' + upgrade[0] + ' ' + upgrade[1] : '最高 ×' + game.best;
     kills.textContent = game.waveKills + ' / ' + game.waveTotal;
     status.textContent =
       'WAVE ' +

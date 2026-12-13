@@ -162,7 +162,84 @@ export function flashPosition(clips: Xsi['clips'], shot: Shot): Pair {
   ];
 }
 
+// CHud.AddScore and Draw use screen coordinates. Advance once per logical
+// update, even when several updates are presented together.
+export class ScoreEffects {
+  flights: { x: number; y: number; dx: number; dy: number; points: number }[] = [];
+  messages: { text: string; age: number; y: number; move: number }[] = [];
+  private best = 1;
+
+  step(game: Game, camera: { x: number; y: number }) {
+    for (const award of game.awards) {
+      const x = award.x * 32 - camera.x, y = award.y * 32 - camera.y;
+      if (y <= 0) continue;
+      const scale = 5 / Math.hypot(320 - x, y);
+      this.flights.push({ x, y, dx: (320 - x) * scale, dy: -y * scale, points: award.points });
+    }
+    for (const f of this.flights) {
+      f.x += f.dx;
+      f.y += f.dy;
+      f.dx *= 1.05;
+      f.dy *= 1.05;
+    }
+    if (this.flights.length) this.flights = this.flights.filter((f) => f.y > 0);
+    for (const [level, text] of upgrades) {
+      if (this.best >= level || game.best < level) continue;
+      for (const m of this.messages) m.move += 19;
+      this.messages.push({ text, age: 0, y: 480, move: 100 });
+    }
+    this.best = game.best;
+    for (const m of this.messages) {
+      m.y -= m.move * 0.25;
+      m.move *= 0.75;
+      m.age++;
+    }
+    if (this.messages.length) this.messages = this.messages.filter((m) => m.age < 75);
+  }
+
+  draw(c: Context) {
+    c.save();
+    c.font = 'bold 16px Arial, sans-serif';
+    c.textAlign = 'center';
+    c.lineWidth = 3;
+    c.lineJoin = 'round';
+    c.strokeStyle = '#121212';
+    c.fillStyle = 'white';
+    for (const f of this.flights) {
+      c.globalAlpha = Math.max(0, Math.min(1, (f.y - 40) / 100));
+      c.strokeText('+' + f.points, f.x, f.y);
+      c.fillText('+' + f.points, f.x, f.y);
+    }
+    c.fillStyle = '#00ff00';
+    for (const m of this.messages) {
+      c.globalAlpha = Math.min(1, (75 - m.age) / 12.5);
+      c.strokeText(m.text, 320, m.y);
+      c.fillText(m.text, 320, m.y);
+    }
+    c.restore();
+  }
+}
+
+export const upgrades = [
+  [3, '手枪自动连发'],
+  [5, '解锁 UZI'],
+  [8, '手枪双倍伤害'],
+] as const;
+
 export class Renderer {
+  private effects = new ScoreEffects();
+  private camera(p: Actor) {
+    const x = Math.max(
+      32,
+      Math.min(this.floor.canvas.width - 672, Math.round(p.x * 32) - 320),
+    );
+    // Keep the head visible when the player reaches the north boundary.
+    const y = Math.max(
+      0,
+      Math.min(this.floor.canvas.height - 512, Math.round(p.y * 32) - 240),
+    );
+    return { x, y };
+  }
   private floor: Context;
   private cache = new Map<string, HTMLCanvasElement>();
   constructor(
@@ -174,6 +251,7 @@ export class Renderer {
     this.resetFloor();
   }
   resetFloor() {
+    this.effects = new ScoreEffects();
     const { room, images } = this.assets;
     const f = this.floor;
     f.clearRect(0, 0, f.canvas.width, f.canvas.height);
@@ -185,6 +263,7 @@ export class Renderer {
     }
   }
   stamp(game: Game) {
+    this.effects.step(game, this.camera(game.player));
     const f = this.floor;
     for (const [x, y] of game.rubble)
       f.drawImage(this.assets.images[614], x * 32 - 61, y * 32 - 61);
@@ -316,14 +395,7 @@ export class Renderer {
     const { player: p, enemies, shot } = game,
       { images, room } = this.assets;
     const c = this.c;
-    const x = Math.max(
-      32,
-      Math.min(this.floor.canvas.width - 672, Math.round(p.x * 32) - 320),
-    );
-    const y = Math.max(
-      32,
-      Math.min(this.floor.canvas.height - 512, Math.round(p.y * 32) - 240),
-    );
+    const { x, y } = this.camera(p);
     c.save();
     c.translate(-x, -y);
     c.drawImage(this.floor.canvas, 0, 0);
@@ -445,5 +517,6 @@ export class Renderer {
       }
     }
     c.restore();
+    this.effects.draw(c);
   }
 }
