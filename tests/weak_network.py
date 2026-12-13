@@ -20,6 +20,7 @@ with sync_playwright() as pw:
         set onmessage(fn) {
           if (!this.url.endsWith('/play')) { super.onmessage=fn; return; }
           super.onmessage=e=>{
+            if(this.stall && typeof e.data!=='string') return;
             const m=typeof e.data==='string' ? JSON.parse(e.data) :
               {type:'state',frame:new DataView(e.data).getUint32(0)};
             if(m.type==='state' && m.frame%4===0) return;
@@ -79,7 +80,8 @@ with sync_playwright() as pw:
     assert a.locator('output').inner_text() == b.locator('output').inner_text()
     assert a.locator('canvas').first.evaluate('c=>c.toDataURL()') == b.locator('canvas').first.evaluate('c=>c.toDataURL()')
     start()
-    b.evaluate('peer.close()')
+    b.evaluate('peer.stall=true')
+    expect(b.locator('#summary')).to_contain_text('画面同步中断',timeout=6000)
     expect(a.locator('#summary')).to_contain_text('等待断线重连')
     expect(b.locator('button')).to_have_text('准备继续')
     start()

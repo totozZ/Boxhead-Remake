@@ -29,6 +29,41 @@ function setup(resumeKey = '') {
   return { socket, sockets, client, message, sent, state, stats, roster, lobby, end };
 }
 
+it('recovers once when only heartbeats and duplicate frames arrive without a close callback', () => {
+  const {client,socket,sockets,message,lobby,state,sent} = setup();
+  const frame = {type:'state',epoch:1,frame:1,state:{ticks:1,enemies:[]}};
+  message(frame);
+  for (let i=0; i<3; i++) {
+    message({type:'pong',time:Date.now(),epoch:1,frame:i+1,stale:0});
+    message(frame);
+    vi.advanceTimersByTime(1000);
+  }
+  expect(lobby).toHaveBeenLastCalledWith('正在重连',expect.stringContaining('画面同步中断'),'');
+  expect(socket.close).toHaveBeenCalledOnce();
+  message({...frame,frame:2});
+  expect(state).toHaveBeenCalledOnce();
+  socket.onclose!({code:1006,reason:''});
+  vi.advanceTimersByTime(1100);
+  expect(sockets).toHaveLength(2);
+  sockets[1].onopen!();
+  expect(JSON.parse(sent.at(-1)!)).toMatchObject({type:'join',key:'resume'});
+  client.leave();
+});
+
+it('keeps a responsive lobby open but recovers when its transport hangs in closing', () => {
+  const {client,socket,sockets,message} = setup();
+  message({type:'lobby',epoch:1,seats:['waiting','waiting']});
+  for(let i=0;i<10;i++) {
+    vi.advanceTimersByTime(1000);
+    message({type:'pong',time:Date.now(),epoch:1,frame:0,stale:0});
+  }
+  expect(socket.close).not.toHaveBeenCalled();
+  socket.readyState = 2;
+  vi.advanceTimersByTime(8000);
+  expect(sockets).toHaveLength(2);
+  client.leave();
+});
+
 it('silences in-flight frames and drops held and queued controls until resume', () => {
   const {client,message,socket,sent,state} = setup();
   const held = {x:1,y:0,fire:true,held:true};

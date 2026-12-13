@@ -32,6 +32,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
   let previous: Input | undefined, lastSent = 0, pending: Input | undefined;
   let active = false, pausing = false, queuedAt = 0;
   let lastMessage = Date.now(), measured = lastMessage;
+  let lastSnapshot = lastMessage, retired = false;
   let snapshotRate = 0;
   let retryable = false;
   let lobbyEpoch = 0, waiting = false;
@@ -60,11 +61,18 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     lastSent = now;
   }
   const send = (data: object) => {
-    if (socket?.readyState !== 1) return;
+    if (retired || socket?.readyState !== 1) return;
     const text = JSON.stringify(data);
     socket.send(text);
     sent += text.length;
   };
+  function disconnect(reason: string) {
+    if (retired || stopped) return;
+    const current = socket;
+    // Some transports never finish the close handshake. Retire this generation first.
+    current.onclose?.({code:1006,reason});
+    current.close();
+  }
   function open() {
     if (stopped) return;
     try { socket = createSocket(); }
@@ -74,13 +82,14 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       return;
     }
     const current = socket;
+    retired = false;
     lastMessage = Date.now();
     socket.onopen = () => {
       if (!stopped && current === socket) send({ type: 'join', code, key, encoding: 'deflate1',
         character: key ? undefined : hooks.preferred });
     };
     socket.onmessage = e => {
-      if (stopped || current !== socket || current.readyState !== 1) return;
+      if (stopped || retired || current !== socket || current.readyState !== 1) return;
       lastMessage = Date.now();
       const payload = e.data;
       received += typeof payload === 'string' ? payload.length : payload.byteLength;
@@ -93,7 +102,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
           if (m.type !== 'state' || sequence !== m.frame) throw Error('Invalid frame');
         }
       } catch {
-        current.close();
+        disconnect('invalid-frame');
         return;
       }
       if (m.type === 'seat') {
@@ -135,7 +144,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         offlineTitle = '';
         waiting = false;
         active = true;
-        measured = Date.now();
+        lastSnapshot = measured = lastMessage;
         snapshotRate = frames = sent = received = 0;
         epoch = m.epoch;
         frame = seq = delay = 0;
@@ -143,6 +152,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         hooks.start(!m.ticks);
       } else if (m.type === 'state') {
         if (!active || m.epoch !== epoch || m.frame <= frame) return;
+        lastSnapshot = lastMessage;
         gaps += m.frame - frame - 1;
         frame = m.frame;
         frames++;
@@ -159,7 +169,8 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       }
     };
     socket.onclose = e => {
-      if (stopped || current !== socket) return;
+      if (stopped || retired || current !== socket) return;
+      retired = true;
       offlineTitle = '';
       active = false;
       if (e.code >= 4000 && e.reason !== 'busy' && e.reason !== 'timeout') {
@@ -180,7 +191,8 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         hooks.lobby('连接失败', detail, '重试');
         return;
       }
-      hooks.lobby('正在重连', '第 ' + attempts + ' / 12 次尝试', '');
+      const hint = e.reason === 'stalled' ? '画面同步中断 · ' : e.reason === 'timeout' ? '连接超时 · ' : '';
+      hooks.lobby('正在重连', hint + '第 ' + attempts + ' / 12 次尝试', '');
       setTimeout(open, 1000);
     };
   }
@@ -194,9 +206,10 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     sent = received = frames = 0;
   }
   const timer = setInterval(() => {
-    if (retryable) return;
+    if (retryable || retired) return;
     const now = Date.now();
-    if (socket.readyState <= 1 && now - lastMessage > 7000) socket.close();
+    if (active && now - lastSnapshot >= 3000) return disconnect('stalled');
+    if (now - lastMessage >= 7000) return disconnect('timeout');
     send({ type: 'ping', time: now });
     if (!active || now - measured >= 1500) report(now);
   }, 1000);

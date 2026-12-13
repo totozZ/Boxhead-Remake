@@ -67,7 +67,8 @@ with sync_playwright() as pw:
               const ws=window.peer=new WebSocket(url, protocols);
               ws.binaryType="arraybuffer";
               return {send:({data,complete})=>{ws.send(data);complete()},close:()=>ws.close(),
-                onMessage:f=>ws.onmessage=f,onOpen:f=>ws.onopen=f,onClose:f=>ws.onclose=f,onError:f=>ws.onerror=f};
+                onMessage:f=>ws.onmessage=e=>{if(!ws.stall || typeof e.data==='string')f(e)},
+                onOpen:f=>ws.onopen=f,onClose:f=>ws.onclose=f,onError:f=>ws.onerror=f};
             },
             shareAppMessage:opts=>window.share=opts,
             onKeyboardConfirm:f=>callbacks.Confirm=f,
@@ -229,6 +230,12 @@ with sync_playwright() as pw:
             page.wait_for_function("'射击' in labels")
             page.evaluate("tap('射击');cb.TouchEnd({changedTouches:[{identifier:0}]})")
             page.wait_for_function("plays.some(([,v])=>v===0.5)")
+            page.evaluate("window.labels={};peer.stall=true")
+            page.wait_for_function("Object.keys(labels).some(s=>s.includes('画面同步中断'))",timeout=6000)
+            page.wait_for_function("'准备继续' in labels")
+            web.locator("button").click()
+            page.evaluate("tap('准备继续')")
+            page.wait_for_function("'射击' in labels")
             page.evaluate("window.labels={};cb.WindowResize();tap('暂停')")
             page.wait_for_function("'准备继续' in labels")
             page.evaluate("tap('退出')")
