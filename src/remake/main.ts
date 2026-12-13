@@ -609,7 +609,7 @@ async function boot() {
         draw();
       },
       lobby(label, message, action) {
-        if (label === '联机结束' || label === '正在重连') roster.hidden = true;
+        if (!label.startsWith('房间 ') && !label.startsWith('GAME OVER')) roster.hidden = true;
         show(label, action);
         summary.textContent = message;
         button.hidden = !action;

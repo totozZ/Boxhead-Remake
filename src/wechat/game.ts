@@ -322,7 +322,7 @@ function connect(value: string, resumeKey = '') {
     end() { code = ''; saveSeat(); },
     lobby(label, message, button) {
       pause();
-      if (!button) canChoose = false;
+      if (!button || button === '重试') canChoose = false;
       heading = label;
       detail = message.split('\n')[0];
       action = button;

@@ -11,6 +11,7 @@ function setup(resumeKey = '') {
   const state = vi.fn();
   const stats = vi.fn();
   const roster = vi.fn();
+  const lobby = vi.fn(), end = vi.fn();
   const client = session(resumeKey ? '010123456' : '010', () => {
     const socket: RoomSocket = {
       readyState: 1, bufferedAmount: 0, send: data => sent.push(data),
@@ -18,15 +19,47 @@ function setup(resumeKey = '') {
     };
     sockets.push(socket);
     return socket;
-  }, { state, lobby: vi.fn(), start: vi.fn(), end: vi.fn(), seat: vi.fn(), stats,
+  }, { state, lobby, start: vi.fn(), end, seat: vi.fn(), stats,
     preferred: 'Bambo', roster }, resumeKey);
   const socket = sockets[0];
   const message = (value: object) => socket.onmessage!({data: JSON.stringify(value)});
   if (resumeKey) socket.onopen!();
   message({type:'seat',key:'resume',code:'010123456',index:0});
   if (!resumeKey) message({type:'start',epoch:1,ticks:0});
-  return { socket, sockets, client, message, sent, state, stats, roster };
+  return { socket, sockets, client, message, sent, state, stats, roster, lobby, end };
 }
+
+it('preserves the seat after automatic retries and stops on definitive expiry', () => {
+  const {client,sockets,sent,lobby,end} = setup();
+  for (let i=0; i<=12; i++) {
+    const socket = sockets[i];
+    socket.readyState = 3;
+    socket.onclose!({code:1006,reason:''});
+    vi.advanceTimersByTime(1000);
+  }
+  expect(sockets).toHaveLength(13);
+  expect(lobby).toHaveBeenLastCalledWith('连接失败',expect.any(String),'重试');
+  expect(end).not.toHaveBeenCalled();
+  client.ready();
+  const retry = sockets[13];
+  retry.onopen!();
+  expect(JSON.parse(sent.at(-1)!)).toMatchObject({type:'join',key:'resume',code:'010123456'});
+  retry.onclose!({code:4000,reason:'expired'});
+  expect(end).toHaveBeenCalledOnce();
+  expect(lobby).toHaveBeenLastCalledWith('联机结束','重连超时','');
+  client.ready();
+  expect(sockets).toHaveLength(14);
+});
+
+it('waits for a manual retry on busy and cancels it on leave', () => {
+  const {client,socket,sockets,lobby} = setup();
+  socket.onclose!({code:4000,reason:'busy'});
+  expect(lobby).toHaveBeenLastCalledWith('连接失败','服务器已满，请稍后重试','重试');
+  client.leave();
+  client.ready();
+  vi.advanceTimersByTime(3000);
+  expect(sockets).toHaveLength(1);
+});
 
 it('uses the server roster on resume and ignores unsupported or oversized rosters', () => {
   const {client,roster,message,sent} = setup('resume');

@@ -24,12 +24,22 @@ with sync_playwright() as pw:
     assert a.url == base+"?mode=coop&room=18&difficulty=1&online="+code
     b.goto(base+"?mode=coop")
     b.add_init_script("""Object.defineProperty(navigator,'share',{value:async data=>{window.shared=data}})""")
+    b.add_init_script("""window.WebSocket=class extends WebSocket {
+        constructor(...args) {
+          if(args[0].endsWith('/play') && !sessionStorage.failed) {
+            sessionStorage.failed='1'; throw Error('offline');
+          }
+          super(...args);
+        }
+    }""")
     b.locator("#code").fill("123")
     b.locator("#join").tap()
     assert b.locator("#code").evaluate("e=>!e.validity.valid")
     b.locator("#code").fill(a.url+"&extra=ignored")
     expect(b.locator("#code")).to_have_value(code)
     b.locator("#join").tap()
+    expect(b.locator("button")).to_have_text("重试")
+    b.locator("button").tap()
     expect(b.locator("strong")).to_have_text("房间 "+code)
     b.locator("#invite").tap()
     assert b.evaluate("window.shared") == {"title":"Boxhead 双人合作 · "+code,"url":a.url}

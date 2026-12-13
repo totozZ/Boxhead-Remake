@@ -33,6 +33,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
   let active = false, queuedAt = 0;
   let lastMessage = Date.now(), measured = lastMessage;
   let snapshotRate = 0;
+  let retryable = false;
   function input(value: Input) {
     if (!active || socket.readyState !== 1) return;
     const now = Date.now();
@@ -52,14 +53,20 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     lastSent = now;
   }
   const send = (data: object) => {
-    if (socket.readyState !== 1) return;
+    if (socket?.readyState !== 1) return;
     const text = JSON.stringify(data);
     socket.send(text);
     sent += text.length;
   };
   function open() {
     if (stopped) return;
-    const current = socket = createSocket();
+    try { socket = createSocket(); }
+    catch {
+      retryable = true;
+      hooks.lobby('连接失败', '无法建立连接，请检查网络和服务地址', '重试');
+      return;
+    }
+    const current = socket;
     lastMessage = Date.now();
     socket.onopen = () => {
       if (!stopped && current === socket) send({ type: 'join', code, key, encoding: 'deflate1',
@@ -136,7 +143,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     socket.onclose = e => {
       if (stopped || current !== socket) return;
       active = false;
-      if (e.code >= 4000 || ++attempts > 12 || !key) {
+      if (e.code >= 4000 && e.reason !== 'busy' && e.reason !== 'timeout') {
         stopped = true;
         hooks.end();
         clearInterval(timer);
@@ -146,7 +153,15 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         hooks.lobby('联机结束', reasons[e.reason] ?? '连接失败，请返回主菜单重试', '');
         return;
       }
-      hooks.lobby('正在重连', '第 ' + attempts + ' 次尝试', '');
+      if (!key || ++attempts > 12 || e.reason === 'busy') {
+        retryable = true;
+        const detail = e.reason === 'busy' ? '服务器已满，请稍后重试' :
+          e.reason === 'timeout' ? '连接超时，请检查网络' :
+          key ? '自动重连未成功，请检查网络' : '无法连接，请检查网络和房间服务';
+        hooks.lobby('连接失败', detail, '重试');
+        return;
+      }
+      hooks.lobby('正在重连', '第 ' + attempts + ' / 12 次尝试', '');
       setTimeout(open, 1000);
     };
   }
@@ -160,6 +175,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     sent = received = frames = 0;
   }
   const timer = setInterval(() => {
+    if (retryable) return;
     const now = Date.now();
     if (socket.readyState <= 1 && now - lastMessage > 7000) socket.close();
     send({ type: 'ping', time: now });
@@ -173,9 +189,16 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       stopped = true;
       clearInterval(timer);
       send({ type: 'leave' });
-      socket.close();
+      socket?.close();
     },
-    ready: () => send({ type: 'ready' }),
+    ready() {
+      if (stopped) return;
+      if (!retryable) return send({ type: 'ready' });
+      retryable = false;
+      attempts = 0;
+      hooks.lobby('正在连接', '正在重新连接房间服务', '');
+      open();
+    },
     choose: (character: Character) => send({ type: 'character', character }),
     pause: () => send({ type: 'pause' }),
     input,
