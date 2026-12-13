@@ -11,6 +11,7 @@ export type Room = {
   walls?: Pair[];
   solids: [number, number, number, number][];
 };
+export type Slot = 1 | 2 | 3;
 export type Input = {
   x: number;
   y: number;
@@ -18,7 +19,7 @@ export type Input = {
   held?: boolean;
   equalSpeed?: boolean;
   spread?: boolean;
-  weapon?: 1 | 2;
+  weapon?: Slot;
 };
 export const fps = 25;
 export const difficulties = [
@@ -174,8 +175,26 @@ export class Game {
     return this.multiplier <= 1 ? 0 : Math.max(0, this.decay / comboTicks(this.multiplier, this.rate));
   }
   readonly awards: { x: number; y: number; points: number }[] = [];
-  weapon: 1 | 2 = 1;
+  weapon: Slot = 1;
   ammo = 100;
+  shells = 20;
+  get ammoLimit() {
+    return this.best >= 39 ? 400 : this.best >= 17 ? 200 : 100;
+  }
+  get shellLimit() {
+    return this.best >= 41 ? 80 : this.best >= 21 ? 40 : 20;
+  }
+  available(slot: Slot) {
+    return slot === 1 || (slot === 2 ? this.best >= 5 && this.ammo > 0
+      : this.best >= 10 && this.shells > 0);
+  }
+  cycle(step: 1 | -1): Slot {
+    let slot = this.weapon;
+    do {
+      slot = ((slot + step + 2) % 3 + 1) as Slot;
+    } while (!this.available(slot));
+    return slot;
+  }
   readonly rate: number;
   readonly devilsEnabled: boolean;
   readonly difficulty: typeof difficulties[number];
@@ -193,7 +212,7 @@ export class Game {
   private spawnTimer = this.rules.spawnDelay;
   cooldown = 0;
   shot?: {
-    weapon: 1 | 2;
+    weapon: Slot;
     action: string;
     frame: number;
     dir: number;
@@ -201,6 +220,7 @@ export class Game {
     y: number;
     originX: number;
     originY: number;
+    ends: Pair[];
     endX: number;
     endY: number;
     until: number;
@@ -505,7 +525,10 @@ export class Game {
   }
   private setMultiplier(value: number) {
     this.multiplier = Math.max(1, Math.min(999, value));
+    const ammoLimit = this.ammoLimit, shellLimit = this.shellLimit;
     this.best = Math.max(this.best, this.multiplier);
+    if (this.ammoLimit > ammoLimit) this.ammo = this.ammoLimit;
+    if (this.shellLimit > shellLimit) this.shells = this.shellLimit;
     this.decay = comboTicks(this.multiplier, this.rate);
   }
   private recordKill(z: Actor) {
@@ -532,14 +555,19 @@ export class Game {
   private collect() {
     // RandomPickup scales the life weight by the sum of active non-pistol weights.
     // Keep reward draws independent of the spawn stream for deterministic replay.
-    const ammoWeight = this.best >= 5 ? (1 - this.ammo / 100) * 0.75 + 0.25 : 0;
-    const lifeWeight = (1 - this.player.hp / 200) * ammoWeight;
+    const ammoWeight = this.best >= 5 ? (1 - this.ammo / this.ammoLimit) * 0.75 + 0.25 : 0;
+    const shellWeight = this.best >= 10 ? (1 - this.shells / this.shellLimit) * 0.75 + 0.25 : 0;
+    const lifeWeight = (1 - this.player.hp / 200) * (ammoWeight + shellWeight);
     this.rewardSeed = (Math.imul(1664525, this.rewardSeed) + 1013904223) >>> 0;
-    const roll = (this.rewardSeed / 2 ** 32) * (ammoWeight + lifeWeight);
+    const roll = (this.rewardSeed / 2 ** 32) * (ammoWeight + shellWeight + lifeWeight);
     if (roll < ammoWeight) {
-      this.ammo = 100;
+      this.ammo = this.ammoLimit;
       if (this.weapon === 2) this.cooldown = 0;
       this.pickupMessage = 'UZI 弹药已补满';
+    } else if (roll < ammoWeight + shellWeight) {
+      this.shells = this.shellLimit;
+      if (this.weapon === 3) this.cooldown = 0;
+      this.pickupMessage = '霰弹枪弹药已补满';
     } else if (lifeWeight > 0) {
       this.player.hp = 200;
       this.pickupMessage = '生命已补满';
@@ -665,7 +693,7 @@ export class Game {
     const length = Math.hypot(u, v);
     let dx = u / length,
       dy = v / length;
-    if (spread) {
+    if (spread && this.weapon !== 3) {
       // Draw exactly once per fired shot, independently of spawns and effects.
       this.spreadSeed =
         (Math.imul(1664525, this.spreadSeed) + 1013904223) >>> 0;
@@ -679,14 +707,66 @@ export class Game {
     const [ox, oy] = offsets?.[Math.floor(p.frame) % offsets.length] ?? [0, 0];
     const startX = p.x + ox,
       startY = p.y + oy;
+    const slot = this.weapon, best = this.best;
+    const uzi = slot === 2, shotgun = slot === 3;
+    const range = shotgun ? (best >= 35 ? 10.5 : 7)
+      : uzi && best >= 61 ? 100 : uzi && best >= 23 ? 12 : 8;
+    const damage = shotgun ? (best >= 56 ? 102 : 51)
+      : uzi ? (best >= 90 ? 140 : best >= 48 ? 70 : 35) : best >= 8 ? 52 : 26;
+    this.cooldown = shotgun ? (best >= 43 ? 3 : 12) : uzi ? (best >= 13 ? 2 : 4) : 8;
+    if (uzi) this.ammo--;
+    if (shotgun) this.shells--;
+    this.sounds.push(shotgun ? 561 : uzi ? 562 : 558);
+
+    const angles = [0];
+    if (shotgun) {
+      const wide = best >= 51 ? 2 : best >= 31 ? 1 : 0;
+      const step = 1.25 * (wide + 1);
+      angles.push(-step, step);
+      if (wide) angles.push(-2 * step, 2 * step);
+    }
+    // Resolve the entire volley against one snapshot, then apply its effects.
+    const traces = angles.map((angle) => {
+      const a = (angle * Math.PI) / 180;
+      return this.trace(ox, oy, dx * Math.cos(a) - dy * Math.sin(a),
+        dy * Math.cos(a) + dx * Math.sin(a), range);
+    });
+    for (const { hit, object, wall } of traces) {
+      if (hit) this.hurt(hit, startX, startY, damage);
+      else if (this.barrels.has(object)) this.detonate(object);
+      else if (Number.isFinite(wall)) {
+        this.damageWall(object, damage);
+        this.wallSoundSeed = (Math.imul(1664525, this.wallSoundSeed) + 1013904223) >>> 0;
+        this.sounds.push(553 + Math.floor((this.wallSoundSeed / 2 ** 32) * 3));
+      }
+    }
+    const [x, y] = traces[0].end;
+    this.shot = {
+      weapon: this.weapon,
+      action: p.action,
+      frame: p.frame,
+      dir: p.dir,
+      x: p.x,
+      y: p.y,
+      originX: startX,
+      originY: startY,
+      ends: traces.map((trace) => trace.end),
+      endX: x,
+      endY: y,
+      until: this.ticks + 2,
+    };
+  }
+  private trace(ox: number, oy: number, dx: number, dy: number, range: number) {
+    const p = this.player;
+    const startX = p.x + ox, startY = p.y + oy;
     // A muzzle beyond a thin corner must not bypass the blocking cell.
     let object = -1;
     const remember = (id: number) => { object = id; };
     const obstruction = this.wallDistance(p.x, p.y, ox, oy, 1, remember);
     const wall = Number.isFinite(obstruction)
       ? 0
-      : this.wallDistance(startX, startY, dx, dy, 8, remember);
-    let distance = Math.min(8, wall);
+      : this.wallDistance(startX, startY, dx, dy, range, remember);
+    let distance = Math.min(range, wall);
     let hit: Actor | undefined;
     for (const z of this.enemies) {
       if (z.hp <= 0) continue;
@@ -710,32 +790,7 @@ export class Game {
     const y = Number.isFinite(obstruction)
       ? p.y + oy * obstruction
       : startY + dy * distance;
-    const uzi = this.weapon === 2;
-    this.cooldown = uzi ? 4 : 8;
-    if (uzi) this.ammo--;
-    this.sounds.push(uzi ? 562 : 558);
-    const damage = uzi ? 35 : this.best >= 8 ? 52 : 26;
-    if (!hit) this.damageWall(object, damage);
-    if (!hit && this.barrels.has(object)) this.detonate(object);
-    else if (!hit && Number.isFinite(wall)) {
-      this.wallSoundSeed = (Math.imul(1664525, this.wallSoundSeed) + 1013904223) >>> 0;
-      this.sounds.push(553 + Math.floor((this.wallSoundSeed / 2 ** 32) * 3));
-    } else if (hit) {
-      this.hurt(hit, startX, startY, damage);
-    }
-    this.shot = {
-      weapon: this.weapon,
-      action: p.action,
-      frame: p.frame,
-      dir: p.dir,
-      x: p.x,
-      y: p.y,
-      originX: startX,
-      originY: startY,
-      endX: x,
-      endY: y,
-      until: this.ticks + 2,
-    };
+    return { hit, object, wall, end: [x, y] as Pair };
   }
   private devilAttack(z: Actor, speed: number) {
     if (z.action === 'Devil_Attack') {
@@ -1001,9 +1056,8 @@ export class Game {
         const action = oldX === p.x && oldY === p.y ? 'Stand' : 'Walk';
         const previousWeapon = this.weapon;
         if (this.cooldown) this.cooldown--;
-        if (input.weapon === 1 || this.ammo === 0) this.weapon = 1;
-        if (input.weapon === 2 && this.best >= 5 && this.ammo > 0)
-          this.weapon = 2;
+        if (!this.available(this.weapon)) this.weapon = 1;
+        if (input.weapon && this.available(input.weapon)) this.weapon = input.weapon;
         // State_PlayerControl starts a new clip at zero. Only repeated
         // updates advance the XSI sequence, including turns within a walk.
         const frames = this.room.origins?.[this.weapon + '/' + action]?.[p.dir];
@@ -1013,7 +1067,8 @@ export class Game {
             ? 0
             : (p.frame + 0.32) % period;
         p.action = action;
-        if ((fire || (input.held && this.best >= 3)) && !this.cooldown)
+        const automatic = this.weapon === 3 ? this.best >= 18 : this.best >= 3;
+        if ((fire || (input.held && automatic)) && !this.cooldown)
           this.fire(input.spread !== false);
       }
     }

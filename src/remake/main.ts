@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { bindAudio, SoundMixer } from './audio';
-import { Actor, Game, difficulties, type GameOptions } from './core';
+import { Actor, Game, difficulties, type Slot, type GameOptions } from './core';
 import { characters, load, Renderer, upgrades } from './render';
 
 const panel = document.querySelector<HTMLElement>('#panel')!;
@@ -146,7 +146,7 @@ async function boot() {
     elapsed = 0;
   const keys = new Set<string>();
   const pressed = new Set<string>();
-  let weapon: 1 | 2 | undefined;
+  let weapon: Slot | undefined;
   function clear() {
     keys.clear();
     pressed.clear();
@@ -227,7 +227,9 @@ async function boot() {
     pressed.add(k);
     if (k === 'Digit1') weapon = 1;
     if (k === 'Digit2') weapon = 2;
-    if (k === 'Period' || k === 'Comma') weapon = game.weapon === 1 ? 2 : 1;
+    if (k === 'Digit3') weapon = 3;
+    if (k === 'Period') weapon = game.cycle(1);
+    if (k === 'Comma') weapon = game.cycle(-1);
     if (k === 'Space' || k === 'Slash') fire = true;
   };
   const down = (a: string, b: string) =>
@@ -239,12 +241,14 @@ async function boot() {
       ' ×' + game.rate / 25 + (game.devilsEnabled ? ' · 恶魔开启' : ' · 恶魔关闭');
     hp.style.width = game.player.hp / 2 + '%';
     document.querySelector('#gun')!.textContent =
+      game.weapon === 3 ? 'SHOTGUN ' + game.shells :
       game.weapon === 2
         ? 'UZI ' + game.ammo
         : 'PISTOL ' +
           (game.best >= 3 ? 'AUTO ' : '') +
           '∞' +
-          (game.best >= 5 ? '   [2] UZI' : '');
+          (game.best >= 5 ? '   [2] UZI' : '') +
+          (game.best >= 10 ? '   [3] SG' : '');
     score.textContent = String(game.score).padStart(12, '0');
     multiple.textContent = '×' + game.multiplier;
     timer.style.transform = 'scaleX(' + game.comboRatio + ')';

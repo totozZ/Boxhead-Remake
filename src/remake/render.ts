@@ -85,7 +85,7 @@ export async function load(number = 12) {
     !audio[551] ||
     [542, 543, 544, 545, 554, 555, 563, 564].some((id) => !audio[id]) ||
     !room.pickupOrigin ||
-    !room.origins ||
+    !room.origins?.['3/Walk'] || !audio[561] ||
     !xsi.flash ||
     !images[675] ||
     !images[677]
@@ -146,11 +146,12 @@ function clipFrame(clip: Clip, pose: Pick<Actor, 'dir' | 'frame'>) {
   return { dir, frame };
 }
 
+const groups = ['', 'Player_Handgun_', 'Player_UZI_', 'Player_Shotgun_'];
 type Shot = NonNullable<Game['shot']>;
 export function flashPosition(clips: Xsi['clips'], shot: Shot): Pair {
   const clip =
     clips[
-      (shot.weapon === 1 ? 'Player_Handgun_' : 'Player_UZI_') + shot.action
+      groups[shot.weapon] + shot.action
     ];
   const { dir, frame } = clipFrame(clip, shot);
   const v = clip.frames[dir][frame].Models.GunPosition_Right.XSIInfo!.vPosition;
@@ -223,6 +224,22 @@ export const upgrades = [
   [3, '手枪自动连发'],
   [5, '解锁 UZI'],
   [8, '手枪双倍伤害'],
+  [10, '解锁霰弹枪'],
+  [13, 'UZI 快速连发'],
+  [17, 'UZI 双倍弹量'],
+  [18, '霰弹枪自动连发'],
+  [21, '霰弹枪双倍弹量'],
+  [23, 'UZI 射程提升'],
+  [31, '霰弹枪扩散'],
+  [35, '霰弹枪射程提升'],
+  [39, 'UZI 四倍弹量'],
+  [41, '霰弹枪四倍弹量'],
+  [43, '霰弹枪快速连发'],
+  [48, 'UZI 双倍伤害'],
+  [51, '霰弹枪扩散增强'],
+  [56, '霰弹枪双倍伤害'],
+  [61, 'UZI 超长射程'],
+  [90, 'UZI 四倍伤害'],
 ] as const;
 
 export class Renderer {
@@ -303,9 +320,7 @@ export class Renderer {
     const group = player
       ? actor.hp <= 0 || reaction
         ? 'Player_'
-        : weapon === 1
-          ? 'Player_Handgun_'
-          : 'Player_UZI_'
+        : groups[weapon]
       : actor.kind === 'devil'
         ? 'Devil_'
         : 'Zombie_';
@@ -488,22 +503,26 @@ export class Renderer {
       const [sx, sy] = flashPosition(xsi.clips, shot);
       const dx = Math.cos(a),
         dy = Math.sin(a);
-      const ex = sx + (shot.endX - shot.originX) * 32,
-        ey = sy + (shot.endY - shot.originY) * 32;
-      if ((ex - sx) * dx + (ey - sy) * dy > 0) {
-        // Use the collision endpoint for both frames. Fade without rerolling.
-        c.strokeStyle =
-          shot.until === game.ticks + 2 ? '#fffacacc' : '#fffaca77';
-        c.lineWidth = 1.5;
-        c.beginPath();
-        c.moveTo(sx, sy);
-        c.lineTo(ex, ey);
-        c.stroke();
+      for (const [endX, endY] of shot.ends) {
+        const ex = sx + (endX - shot.originX) * 32,
+          ey = sy + (endY - shot.originY) * 32;
+        if ((ex - sx) * dx + (ey - sy) * dy > 0) {
+          // Use the collision endpoint for both frames. Fade without rerolling.
+          c.strokeStyle =
+            shot.until === game.ticks + 2 ? '#fffacacc' : '#fffaca77';
+          c.lineWidth = 1.5;
+          c.beginPath();
+          c.moveTo(sx, sy);
+          c.lineTo(ex, ey);
+          c.stroke();
+        }
       }
       if (shot.until === game.ticks + 2) {
         // CDrawPrimitive_MovieClip_OmniDirectional._Buffer, front then top.
         c.save();
         c.translate(sx, sy);
+        // Symbol 684 reuses the same two shapes at 125%.
+        if (shot.weapon === 3) c.scale(1.25, 1.25);
         c.scale(1, 0.5);
         if (Math.abs(dy) > 1e-6) {
           c.save();

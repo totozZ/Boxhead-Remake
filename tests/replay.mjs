@@ -92,10 +92,10 @@ assert.equal(
 // Compare projected positions with independent polygon markers in the SWF.
 let largestError = 0,
   checked = 0;
-for (const weapon of [1, 2]) {
+for (const weapon of [1, 2, 3]) {
   for (const action of ['Stand', 'Walk']) {
     const clip =
-      xsi.clips[(weapon === 1 ? 'Player_Handgun_' : 'Player_UZI_') + action];
+      xsi.clips[['', 'Player_Handgun_', 'Player_UZI_', 'Player_Shotgun_'][weapon] + action];
     for (const [index, frames] of clip.frames.entries()) {
       for (const [frame, raw] of clip.sequence.entries()) {
         const [x, y] = flashPosition(xsi.clips, {
@@ -120,7 +120,7 @@ for (const weapon of [1, 2]) {
     }
   }
 }
-assert.equal(checked, 160);
+assert.equal(checked, 240);
 assert.ok(largestError < 0.5);
 console.log(
   'XSI flash positions:',

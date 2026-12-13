@@ -13,10 +13,10 @@
 |CUpgrades.SetDifficulty、CScreen_SelectWorld、CMain.State_InitWorld|GameOptions、Game.beginWave、main.ts|四档初始等级及倍率、恶魔、三档速度。非默认速度的生成时序待原版实测|
 |World/Init、Map/CMap_Cell|tools/extraction/extract.py、Game.wall|已接 18 张单人图与两类敌人。未接第二玩家，13 图南边界待对照|
 |Thing/Creature/CThing_Creature_Player|Game.step、move、mapFree|每轴 0.16、200 HP、回血已接入。整体移动优先，X、Y 回退与三轮推开，枚举顺序待对照|
-|Thing/Weapon、Shot、Affect|Game.fire|手枪与 UZI，闪光使用发射帧的 XSI 定位和双层贴图，按动画定位出射，格线遍历与圆形相交。原脚本 CThing_Shot_Bullet 在 Collide_Line 后才应用随机位移。本版可选在判定前按发随机偏角，击退采用平面近似|
+|Thing/Weapon、Shot、Affect|Game.fire、trace|手枪、UZI、霰弹枪，闪光使用发射帧的 XSI 定位和双层贴图，按动画定位出射，格线遍历与圆形相交。原脚本 CThing_Shot_Bullet 在 Collide_Line 后才应用随机位移。本版可选在判定前按发随机偏角，击退采用平面近似|
 |CThing_Creature_Zombie、CMap_Navigation|Game.pursue、routes|距离场、目标格预留、攻击与休眠。未逐句复现转向、入场、受击状态|
-|CUpgrades、CHud|Game.spawn、setMultiplier、main.ts|普通僵尸连续波次、倍率衰减、计分、×3 自动、×5 UZI、×8 双倍手枪伤害。其他多杀奖励与恶魔待做|
-|CWorld._CreatePickup、CThing_Object_Pickup、RandomPickup|Game.recordKill、updatePickups、collect|固定点和限时掉落、格心拾取、补满生命或 UZI。重复实例、随机序列与刷新帧待对照|
+|CUpgrades、CHud|Game.spawn、setMultiplier、main.ts|普通僵尸连续波次、倍率衰减、计分、×3 自动、×5 UZI、×8 双倍手枪伤害。×10 第三槽和后续第二、三槽升级已接，其他槽位待做|
+|CWorld._CreatePickup、CThing_Object_Pickup、RandomPickup|Game.recordKill、updatePickups、collect|固定点和限时掉落、格心拾取、补满生命、UZI 或霰弹枪。重复实例、随机序列与刷新帧待对照|
 |CMap_Decal、CThing_Creature.State_BulletHit|Game.splat、Renderer.stamp|受击姿势与跨波地面贴花。Game.hurt 与 advanceImpact 管理击退、方向恢复和输入锁定|
 |CThing_Creature_Devil、CThing_Shot_FireBall、CUpgrades.InitLists|core.ts devilRules、devilAttack、advanceFireballs|独立出生计时、锁定方向、双手中点发射、加速与接触伤害。碰撞使用二维分步近似|
 |DrawPrimitive/XSI|render.ts Renderer.sprite|按原帧表、替换部件和矩阵绘制。阴影、轮廓、透明混合待对照|
