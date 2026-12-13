@@ -2,7 +2,7 @@ import type { RoomSocket } from '../remake/session';
 
 declare const __SOCKET_URL__: string;
 interface Task {
-  send(options: {data: string; fail(): void}): void;
+  send(options: {data: string; fail(): void; complete(): void}): void;
   close(options: object): void;
   onOpen(cb: () => void): void;
   onMessage(cb: (event: {data: string}) => void): void;
@@ -15,7 +15,10 @@ export function openSocket(): RoomSocket {
   let task: Task | undefined;
   const socket: RoomSocket = {
     readyState: 0, bufferedAmount: 0, onopen: null, onmessage: null, onclose: null,
-    send(data) { task?.send({ data, fail: fail }); },
+    send(data) {
+      socket.bufferedAmount += data.length;
+      task?.send({ data, fail, complete: () => { socket.bufferedAmount -= data.length; } });
+    },
     close: fail,
   };
   const timeout = setTimeout(fail, 8000);

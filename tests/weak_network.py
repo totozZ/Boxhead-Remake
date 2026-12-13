@@ -1,0 +1,74 @@
+"""Exercise the actual room server with an impaired WebSocket client on 5174."""
+from playwright.sync_api import sync_playwright, expect
+import re
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch()
+    a, b = browser.new_page(), browser.new_page()
+    errors = []
+    for page in (a,b):
+        page.on("pageerror",lambda e:errors.append(str(e)))
+    b.add_init_script("""
+      window.WebSocket = class extends WebSocket {
+        constructor(...args) {
+          super(...args);
+          if (this.url.endsWith('/play')) window.peer=this;
+        }
+        set onmessage(fn) {
+          if (!this.url.endsWith('/play')) { super.onmessage=fn; return; }
+          super.onmessage=e=>{
+            const m=JSON.parse(e.data);
+            if(m.type==='state' && m.frame%4===0) return;
+            setTimeout(()=>fn(e),120);
+            if(m.type==='state' && m.frame%7===0) setTimeout(()=>fn(e),215);
+          };
+        }
+        send(text) {
+          if(!this.url.endsWith('/play')) return super.send(text);
+          const m=JSON.parse(text);
+          if(m.type==='input') {
+            window.sentCount=(window.sentCount||0)+1;
+            if(m.weapon===3) { setTimeout(()=>super.send(text),700);return; }
+          }
+          setTimeout(()=>{if(this.readyState===1)super.send(text)},70);
+        }
+      };
+    """)
+    a.goto('http://127.0.0.1:5174/?room=18&mode=coop&difficulty=1')
+    a.locator('#host').click()
+    expect(a.locator('strong')).to_have_text(re.compile('房间 [0-9]{9}'))
+    b.goto(a.url)
+    def start():
+        a.locator('button').click()
+        b.locator('button').click()
+        expect(b.locator('#panel')).to_be_hidden()
+    start()
+    b.keyboard.press('2')
+    for p in (a,b):
+        expect(p.locator('#gun2')).to_have_text('P2 UZI 100')
+    b.keyboard.press('3')
+    b.wait_for_timeout(1300)
+    assert b.evaluate("sentCount") < 19
+    for p in (a,b):
+        expect(p.locator('#gun2')).to_have_text('P2 UZI 100')
+    expect(b.locator('#netinfo')).to_contain_text(re.compile('旧输入 [1-9]'))
+    expect(b.locator('#netinfo')).to_contain_text(re.compile('缺帧 [1-9]'))
+    print(b.locator('#netinfo').inner_text())
+    b.keyboard.down('d')
+    b.wait_for_timeout(450)
+    b.keyboard.up('d')
+    b.wait_for_timeout(350)
+    b.keyboard.press('p')
+    expect(b.locator('button')).to_have_text('准备继续')
+    assert a.locator('output').inner_text() == b.locator('output').inner_text()
+    assert a.locator('canvas').first.evaluate('c=>c.toDataURL()') == b.locator('canvas').first.evaluate('c=>c.toDataURL()')
+    start()
+    b.evaluate('peer.close()')
+    expect(a.locator('#summary')).to_contain_text('等待断线重连')
+    expect(b.locator('button')).to_have_text('准备继续')
+    start()
+    expect(b.locator('#netinfo')).to_contain_text('重连 1')
+    expect(b.locator('#gun2')).to_have_text('P2 UZI 100')
+    assert not errors, errors
+    browser.close()
+    print('Delayed inputs, gaps, duplicate frames, reconnect and idle traffic passed')

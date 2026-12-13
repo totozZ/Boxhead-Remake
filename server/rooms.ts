@@ -7,9 +7,9 @@ import { snapshot } from '../src/remake/snapshot';
 
 const idle = (): Input => ({ x: 0, y: 0, fire: false });
 type Seat = {
-  key: string; socket?: WebSocket; ready: boolean; input: Input; last: number; lastInput: number;
+  key: string; socket?: WebSocket; ready: boolean; input: Input; last: number; lastInput: number; sequence: number; stale: number;
 };
-type Room = { code: string; seats: Seat[]; game?: Game; finished: boolean; ending: number };
+type Room = { code: string; seats: Seat[]; game?: Game; finished: boolean; ending: number; epoch: number; frame: number };
 const send = (ws: WebSocket | undefined, data: unknown) => {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
 };
@@ -30,9 +30,11 @@ export function attachRooms(server: Server) {
     for (const s of r.seats) s.socket?.close(4001, reason);
   }
   function lobby(r: Room) {
+    // Include the final frame even when the normal stream skipped a busy socket.
+    const checkpoint = r.game && r.frame ? snapshot(r.game) : undefined;
     for (const s of r.seats) {
       s.input = idle();
-      send(s.socket, { type: 'lobby', seats: r.seats.map(p => !p.socket ? 'offline' : p.ready ? 'ready' : 'waiting'),
+      send(s.socket, { type: 'lobby', checkpoint, epoch: r.epoch, frame: r.frame, seats: r.seats.map(p => !p.socket ? 'offline' : p.ready ? 'ready' : 'waiting'),
         finished: r.finished, ticks: r.game?.ticks ?? 0, score: r.game?.score ?? 0 });
     }
   }
@@ -52,17 +54,21 @@ export function attachRooms(server: Server) {
           if (m.key) return ws.close(4000, 'invalid');
           if (rooms.size >= 64) return ws.close(4000, 'busy');
           do { code = m.code + randomInt(100000, 1000000); } while (rooms.has(code));
-          rooms.set(code, { code, seats: [], finished: false, ending: 0 });
+          rooms.set(code, { code, seats: [], finished: false, ending: 0, epoch: 0, frame: 0 });
         }
         const r = rooms.get(code);
         if (!r) return ws.close(4000, 'missing');
         let s = r.seats.find(p => p.key === m.key);
         if (!s) {
           if (r.seats.length >= 2 || m.key) return ws.close(4000, 'full');
-          s = { key: randomBytes(20).toString('hex'), input: idle(), lastInput: 0, last: Date.now(), ready: false };
+          s = { key: randomBytes(20).toString('hex'), input: idle(), lastInput: 0, sequence: 0, stale: 0, last: Date.now(), ready: false };
           r.seats.push(s);
         }
-        if (s.socket) s.socket.terminate();
+        if (s.socket) {
+          // A replacement may arrive before the old TCP connection reports closure.
+          for (const p of r.seats) p.ready = false;
+          s.socket.terminate();
+        }
         room = r;
         seat = s;
         s.socket = ws;
@@ -74,7 +80,7 @@ export function attachRooms(server: Server) {
       }
       if (seat.socket !== ws || !rooms.has(room.code)) return;
       seat.last = Date.now();
-      if (m.type === 'ping') return send(ws, { type: 'pong', time: m.time });
+      if (m.type === 'ping') return send(ws, { type: 'pong', time: m.time, frame: room.frame, epoch: room.epoch, stale: seat.stale });
       if (m.type === 'leave') return closeRoom(room, seat === room.seats[0] ? 'host-left' : 'guest-left');
       if (m.type === 'pause') {
         for (const s of room.seats) s.ready = false;
@@ -96,9 +102,21 @@ export function attachRooms(server: Server) {
           room.finished = false;
           room.ending = 0;
         }
-        for (const s of room.seats) send(s.socket, { type: 'start', ticks: room.game.ticks });
+        room.epoch++;
+        room.frame = 0;
+        for (const s of room.seats) {
+          s.sequence = 0;
+          send(s.socket, { type: 'start', ticks: room.game.ticks, epoch: room.epoch });
+        }
       }
       if (m.type === 'input' && seat.ready && [-1,0,1].includes(m.x) && [-1,0,1].includes(m.y)) {
+        // Frame references are based on this server, independent of clock skew.
+        if (m.epoch !== room.epoch || !Number.isSafeInteger(m.seq) || m.seq <= seat.sequence ||
+            !Number.isSafeInteger(m.frame) || m.frame > room.frame || m.frame < Math.max(0, room.frame - 12)) {
+          seat.stale++;
+          return;
+        }
+        seat.sequence = m.seq;
         seat.lastInput = Date.now();
         seat.input = { x: m.x, y: m.y, fire: seat.input.fire || m.fire === true, held: m.held === true,
           weapon: [1,2,3].includes(m.weapon) ? m.weapon : seat.input.weapon };
@@ -126,7 +144,7 @@ export function attachRooms(server: Server) {
       // A suspended phone can stop delivering input before its socket times out.
       for (const s of r.seats) if (now - s.lastInput > 500) s.input = idle();
       g.step(r.seats[0].input, r.seats[1].input);
-      const data = JSON.stringify({ type: 'state', state: snapshot(g) });
+      const data = JSON.stringify({ type: 'state', epoch: r.epoch, frame: ++r.frame, state: snapshot(g) });
       for (const s of r.seats) {
         s.input.fire = false;
         s.input.weapon = undefined;

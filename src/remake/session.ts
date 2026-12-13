@@ -24,30 +24,61 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
 }) {
   let socket: RoomSocket, index = 0, key = '', stopped = false, attempts = 0;
   let received = 0, sent = 0, ping = 0, frames = 0, entities = 0, last = 0;
-  let lastMessage = Date.now();
+  let epoch = 0, frame = 0, seq = 0, gaps = 0, stale = 0, reconnects = 0, delay = 0;
+  let previous: Input | undefined, lastSent = 0, pending: Input | undefined;
+  let active = false, queuedAt = 0;
+  let lastMessage = Date.now(), measured = lastMessage;
+  function input(value: Input) {
+    if (!active || socket.readyState !== 1) return;
+    const now = Date.now();
+    if (pending && now - queuedAt > 480) pending = undefined;
+    const next = { x: value.x, y: value.y, held: !!value.held, fire: !!(value.fire || pending?.fire),
+      weapon: value.weapon ?? pending?.weapon };
+    if (socket.bufferedAmount > 2048) {
+      if (!pending || value.fire || value.weapon) queuedAt = now;
+      pending = next;
+      return;
+    }
+    pending = undefined;
+    if (!next.fire && !next.weapon && previous && previous.x === next.x && previous.y === next.y &&
+        previous.held === next.held && now - lastSent < 160) return;
+    send({ ...next, type: 'input', epoch, frame, seq: ++seq });
+    previous = next;
+    lastSent = now;
+  }
   const send = (data: object) => {
-    if (socket.readyState !== 1 || socket.bufferedAmount > 8192) return;
+    if (socket.readyState !== 1) return;
     const text = JSON.stringify(data);
     socket.send(text);
     sent += text.length;
   };
   function open() {
     if (stopped) return;
-    socket = createSocket();
+    const current = socket = createSocket();
     lastMessage = Date.now();
-    socket.onopen = () => send({ type: 'join', code, key });
+    socket.onopen = () => {
+      if (!stopped && current === socket) send({ type: 'join', code, key });
+    };
     socket.onmessage = e => {
-      if (stopped) return;
+      if (stopped || current !== socket || current.readyState !== 1) return;
       lastMessage = Date.now();
       received += e.data.length;
       const m = JSON.parse(e.data);
       if (m.type === 'seat') {
+        if (attempts) reconnects++;
         attempts = 0;
         index = m.index;
         key = m.key;
         code = m.code;
         hooks.seat(code, index);
       } else if (m.type === 'lobby') {
+        active = false;
+        if (m.checkpoint && m.epoch === epoch && m.frame > frame) {
+          gaps += m.frame - frame - 1;
+          frame = m.frame;
+          last = m.checkpoint.ticks;
+          hooks.state({ ...m.checkpoint, sounds: [] });
+        }
         const offline = m.seats.includes('offline');
         const ready = m.seats[index] === 'ready';
         const label = m.finished ? 'GAME OVER · ' + m.score : '房间 ' + code;
@@ -56,16 +87,29 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
           (offline ? '等待断线重连' : !other ? '等待好友加入' : other === 'ready' ? '队友已准备' : '队友未准备') +
           (ready ? '　已准备' : '') + '\n联机采用标准速度和规则，使用本机移动与射击键',
           offline || ready ? '' : m.finished ? '再来一局' : m.ticks ? '准备继续' : '准备');
-      } else if (m.type === 'start') hooks.start(!m.ticks);
-      else if (m.type === 'state') {
+      } else if (m.type === 'start') {
+        active = true;
+        epoch = m.epoch;
+        frame = seq = delay = 0;
+        previous = pending = undefined;
+        hooks.start(!m.ticks);
+      } else if (m.type === 'state') {
+        if (!active || m.epoch !== epoch || m.frame <= frame) return;
+        gaps += m.frame - frame - 1;
+        frame = m.frame;
         frames++;
         entities = m.state.enemies.length + 2;
         last = m.state.ticks;
         hooks.state(m.state);
-      } else if (m.type === 'pong') ping = Math.round(Date.now() - m.time);
+      } else if (m.type === 'pong') {
+        ping = Math.max(0, Date.now() - m.time);
+        stale = m.stale;
+        if (m.epoch === epoch) delay = Math.max(0, m.frame - frame) + Math.round(ping / 80);
+      }
     };
     socket.onclose = e => {
-      if (stopped) return;
+      if (stopped || current !== socket) return;
+      active = false;
       if (e.code >= 4000 || ++attempts > 12 || !key) {
         stopped = true;
         hooks.end();
@@ -80,10 +124,14 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     };
   }
   const timer = setInterval(() => {
-    if (socket.readyState === 1 && Date.now() - lastMessage > 7000) socket.close();
+    const now = Date.now();
+    if (socket.readyState <= 1 && now - lastMessage > 7000) socket.close();
+    const seconds = Math.max(0.001, (now - measured) / 1000);
+    measured = now;
     send({ type: 'ping', time: Date.now() });
-    hooks.stats('P' + (index + 1) + ' · ' + ping + 'ms · ' + frames + ' Hz · 帧 ' + last +
-      ' · ' + entities + ' 实体 · ↑' + (sent/1024).toFixed(1) + ' ↓' + (received/1024).toFixed(1) + ' KB/s');
+    hooks.stats('P' + (index + 1) + ' · ' + ping + 'ms · ' + Math.round(frames/seconds) + '/25 Hz · 帧 ' + last +
+      ' · ' + entities + ' 实体 · ↑' + (sent/1024/seconds).toFixed(1) + ' ↓' + (received/1024/seconds).toFixed(1) + ' KB/s' +
+      ' · 估延 ' + delay + ' 帧 · 缺帧 ' + gaps + ' · 旧输入 ' + stale + ' · 重连 ' + reconnects);
     sent = received = frames = 0;
   }, 1000);
 
@@ -98,6 +146,6 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     },
     ready: () => send({ type: 'ready' }),
     pause: () => send({ type: 'pause' }),
-    input: (input: Input) => send({ ...input, type: 'input' }),
+    input,
   };
 }

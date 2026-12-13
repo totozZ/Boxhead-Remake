@@ -36,6 +36,7 @@ declare const wx: {
 
 type Launch = { query?: { room?: string } };
 let net: ReturnType<typeof session> | undefined;
+let diagnostics = '';
 let code = '', heading = '', detail = '', action = '', invitation = '';
 const valid = (value: string) => /^(0[1-9]|1[0-8])[0-3][0-9]{6}$/.test(value);
 const screen = wx.createCanvas();
@@ -126,6 +127,8 @@ function draw() {
     c.fillRect(x,cy-65,size,130);
     if (net) {
       text(heading,cx,cy-43,18);
+      const parts = diagnostics.split(' · ');
+      if (parts.length > 6) text(parts.slice(1,3).concat(parts.slice(-3)).join('  '),cx,cy+80,11,'#8deaff');
       text(detail,cx,cy-15,13);
       zone('leave','退出',cx-88,cy+29,24);
       if (action) zone('ready',action,cx,cy+29,33,'#bd281e');
@@ -168,12 +171,13 @@ function playSounds() {
 function connect(value: string) {
   if (net) return;
   pause();
+  diagnostics = '';
   heading = '正在连接';
   action = detail = code = invitation = '';
   const id = Number(value.slice(0,2)), difficulty = Number(value[2]);
   net = session(value, openSocket, {
     seat(id) { code = id; },
-    stats() {},
+    stats(value) { diagnostics = value; },
     end() { code = ''; },
     lobby(label, message, button) {
       pause();

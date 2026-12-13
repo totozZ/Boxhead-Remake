@@ -33,7 +33,7 @@ with sync_playwright() as pw:
           window.wx = {
             connectSocket({url,protocols}) {
               const ws=window.peer=new WebSocket(url, protocols);
-              return {send:({data})=>ws.send(data),close:()=>ws.close(),
+              return {send:({data,complete})=>{ws.send(data);complete()},close:()=>ws.close(),
                 onMessage:f=>ws.onmessage=f,onOpen:f=>ws.onopen=f,onClose:f=>ws.onclose=f,onError:f=>ws.onerror=f};
             },
             shareAppMessage:opts=>window.share=opts,
