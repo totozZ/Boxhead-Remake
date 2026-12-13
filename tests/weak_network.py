@@ -20,9 +20,10 @@ with sync_playwright() as pw:
         set onmessage(fn) {
           if (!this.url.endsWith('/play')) { super.onmessage=fn; return; }
           super.onmessage=e=>{
-            if(this.stall && typeof e.data!=='string') return;
-            const m=typeof e.data==='string' ? JSON.parse(e.data) :
-              {type:'state',frame:new DataView(e.data).getUint32(0)};
+            const frame=typeof e.data==='string' ? null : new DataView(e.data).getUint32(0);
+            if(this.stall && frame) return;
+            const m=frame===null ? JSON.parse(e.data) :
+              {type:frame===0 ? 'lobby' : 'state',frame};
             if(this.missStart && m.type==='start') {
               setTimeout(()=>this.close(),400);
               return;

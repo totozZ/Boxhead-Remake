@@ -67,7 +67,7 @@ with sync_playwright() as pw:
               const ws=window.peer=new WebSocket(url, protocols);
               ws.binaryType="arraybuffer";
               return {send:({data,complete})=>{ws.send(data);complete()},close:()=>ws.close(),
-                onMessage:f=>ws.onmessage=e=>{if(!ws.stall || typeof e.data==='string')f(e)},
+                onMessage:f=>ws.onmessage=e=>{if(!ws.stall || typeof e.data==='string' || new DataView(e.data).getUint32(0)===0)f(e)},
                 onOpen:f=>ws.onopen=f,onClose:f=>ws.onclose=f,onError:f=>ws.onerror=f};
             },
             shareAppMessage:opts=>window.share=opts,

@@ -22,9 +22,16 @@ type Seat = {
   character: Character;
   checkpointEpoch?: number;
   compressed?: boolean;
+  compressLobby?: boolean;
   key: string; socket?: WebSocket; ready: boolean; input: Input; last: number; lastInput: number; sequence: number; stale: number;
 };
 type Room = { code: string; seats: Seat[]; game?: Game; finished: boolean; ending: number; floor: FloorMarks[]; epoch: number; frame: number };
+// Frame zero is reserved for negotiated lobby checkpoints. Live frames start at one.
+function pack(data: string, frame: number) {
+  const prefix = Buffer.allocUnsafe(4);
+  prefix.writeUInt32BE(frame);
+  return Buffer.concat([prefix, deflateRawSync(data, {level: 1})]);
+}
 const send = (ws: WebSocket | undefined, data: unknown) => {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
 };
@@ -66,9 +73,10 @@ export function attachRooms(server: Server, loadMap = localMap) {
         checkpoint ??= { ...snapshot(r.game), floorHistory: r.floor };
         s.checkpointEpoch = r.epoch;
       }
-      send(s.socket, { type: 'lobby', checkpoint: needsState ? checkpoint : undefined, epoch: r.epoch, frame: r.frame, seats: r.seats.map(p => !p.socket ? 'offline' : p.ready ? 'ready' : 'waiting'),
+      const data = JSON.stringify({ type: 'lobby', checkpoint: needsState ? checkpoint : undefined, epoch: r.epoch, frame: r.frame, seats: r.seats.map(p => !p.socket ? 'offline' : p.ready ? 'ready' : 'waiting'),
         seconds, characters: r.seats.map(p => p.character), canChoose: !s.ready && (!r.game || r.finished),
         finished: r.finished, ticks: r.game?.ticks ?? 0, score: r.game?.score ?? 0 });
+      s.socket.send(needsState && s.compressLobby && data.length >= 512 ? pack(data, 0) : data);
     }
   }
   hub.on('connection', ws => {
@@ -111,6 +119,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
         room = r;
         seat = s;
         s.compressed = m.encoding === 'deflate1';
+        s.compressLobby = s.compressed && m.compressLobby === true;
         s.socket = ws;
         s.checkpointEpoch = undefined;
         s.last = Date.now();
@@ -221,9 +230,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
         if (s.compressed && data.length >= 512) {
           if (!packed) {
             // Every packet decodes independently. Both seats share one compression pass.
-            const prefix = Buffer.allocUnsafe(4);
-            prefix.writeUInt32BE(r.frame);
-            packed = Buffer.concat([prefix, deflateRawSync(data, {level: 1})]);
+            packed = pack(data, r.frame);
           }
           s.socket!.send(packed);
         } else s.socket!.send(data);

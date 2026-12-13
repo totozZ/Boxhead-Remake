@@ -306,3 +306,20 @@ it('rebuilds a paused floor once even if the last live frame arrived', () => {
   expect(state).toHaveBeenCalledTimes(2);
   client.leave();
 });
+
+it('accepts compressed lobby checkpoints only with a reserved zero prefix', () => {
+  const {client,socket,state,sent} = setup('resume');
+  expect(JSON.parse(sent[0])).toMatchObject({encoding:'deflate1',compressLobby:true});
+  const checkpoint = {ticks:75,enemies:[],sounds:[1],pickupMessage:'补给',floorHistory:[]};
+  const body = deflateSync(strToU8(JSON.stringify({
+    type:'lobby',epoch:2,frame:4,seats:['waiting','waiting'],checkpoint,
+  })));
+  const packet = new Uint8Array(4 + body.length);
+  packet.set(body,4);
+  socket.onmessage!({data:packet.buffer});
+  expect(state).toHaveBeenCalledExactlyOnceWith({...checkpoint,sounds:[]});
+  new DataView(packet.buffer).setUint32(0,4);
+  socket.onmessage!({data:packet.buffer});
+  expect(socket.close).toHaveBeenCalledOnce();
+  client.leave();
+});

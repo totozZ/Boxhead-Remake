@@ -85,7 +85,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     retired = false;
     lastMessage = Date.now();
     socket.onopen = () => {
-      if (!stopped && current === socket) send({ type: 'join', code, key, encoding: 'deflate1',
+      if (!stopped && current === socket) send({ type: 'join', code, key, encoding: 'deflate1', compressLobby: true,
         character: key ? undefined : hooks.preferred });
     };
     socket.onmessage = e => {
@@ -99,7 +99,9 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         else {
           const sequence = new DataView(payload).getUint32(0);
           m = JSON.parse(strFromU8(inflateSync(new Uint8Array(payload,4))));
-          if (m.type !== 'state' || sequence !== m.frame) throw Error('Invalid frame');
+          if (sequence === 0) {
+            if (m.type !== 'lobby' || !m.checkpoint) throw Error('Invalid checkpoint');
+          } else if (m.type !== 'state' || sequence !== m.frame) throw Error('Invalid frame');
         }
       } catch {
         disconnect('invalid-frame');

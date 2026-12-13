@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, unlinkSync, rmdirSync, existsSync } from 'no
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { WebSocket } from 'ws';
 
 const dir = mkdtempSync(join(tmpdir(), 'boxhead-host-'));
@@ -39,17 +40,27 @@ try {
   assert.equal((await request('remake-assets/room.json')).status,200);
   assert.equal((await request('game.cjs')).status,404);
   const lobbies = new Map();
-  const connect = async (code,native=false,key) => {
+  let compressedSeen = false;
+  const decode = raw => {
+    if (raw[0] !== 0) return JSON.parse(raw);
+    compressedSeen = true;
+    assert.equal(raw.readUInt32BE(0),0);
+    const text = inflateRawSync(raw.subarray(4));
+    assert.ok(raw.length < text.length);
+    console.log('WSS checkpoint bytes including prefix:', raw.length, 'JSON:', text.length);
+    return JSON.parse(text);
+  };
+  const connect = async (code,native=false,key,compressLobby) => {
     const ws = new WebSocket(base.replace('https:', 'wss:')+'play',
       native ? ['boxhead-v1'] : [], {ca,origin:native ? undefined : new URL(base).origin});
     sockets.push(ws);
     lobbies.set(ws, []);
     ws.on('message', raw => {
-      const packet = JSON.parse(raw);
+      const packet = decode(raw);
       if (packet.type === 'lobby') lobbies.get(ws).push(packet);
     });
     await once(ws,'open',{signal});
-    ws.send(JSON.stringify({type:'join',code,key}));
+    ws.send(JSON.stringify({type:'join',code,key,encoding:key?'deflate1':undefined,compressLobby}));
     const [raw] = await once(ws,'message',{signal});
     return JSON.parse(raw);
   };
@@ -71,7 +82,7 @@ try {
   const nextLobby = ws => new Promise((resolve,reject) => {
     signal.addEventListener('abort',()=>reject(Error('Missing lobby')),{once:true});
     function receive(raw) {
-      const packet = JSON.parse(raw);
+      const packet = decode(raw);
       if (packet.type !== 'lobby') return;
       ws.off('message',receive);
       resolve(packet);
@@ -90,6 +101,9 @@ try {
   const full = {...paused[0].checkpoint, floorHistory: Array.from({length:256}, (_,i) => ({
     rubble:[], blasts:[], splats:[{x:5+i/100,y:8+i/100,variant:i%3,rotation:i%3}],
   }))};
+  const synthetic = JSON.stringify({...paused[0],checkpoint:full});
+  console.log('Synthetic 256-mark checkpoint JSON and compressed bytes:',
+    Buffer.byteLength(synthetic), 4+deflateRawSync(synthetic,{level:1}).length);
   let bytes = 0, baseline = 0, fullBaseline = 0;
   for (let i=0;i<10;i++) {
     for (const packet of await action(i%2 ? 'unready' : 'ready',1)) {
@@ -103,16 +117,25 @@ try {
   console.log('10 readiness changes across two seats, JSON payload bytes:', {bytes,baseline,fullBaseline});
   const peerUpdate = nextLobby(sockets[1]);
   const replaced = once(sockets[0],'close',{signal});
-  const resumed = await connect(first.code,false,first.key);
+  const resumed = await connect(first.code,false,first.key,true);
   assert.equal(resumed.index,0);
   assert.ok(!('checkpoint' in await peerUpdate));
   const restored = lobbies.get(sockets[2])[0] ?? await nextLobby(sockets[2]);
+  assert.ok(compressedSeen);
   assert.deepEqual(restored.checkpoint,paused[0].checkpoint);
   const [status,reason] = await replaced;
   assert.equal(status,4002);
   assert.equal(reason.toString(),'replaced');
-  const closed = Promise.all(sockets.slice(1).map(ws=>once(ws,'close',{signal})));
-  sockets[2].send(JSON.stringify({type:'leave'}));
+  // Older clients request compressed live frames only.
+  compressedSeen = false;
+  const replacementClosed = once(sockets[2],'close',{signal});
+  await connect(first.code,false,first.key);
+  const legacy = lobbies.get(sockets[3])[0] ?? await nextLobby(sockets[3]);
+  assert.equal(compressedSeen,false);
+  assert.deepEqual(legacy.checkpoint,restored.checkpoint);
+  await replacementClosed;
+  const closed = Promise.all([sockets[1],sockets[3]].map(ws=>once(ws,'close',{signal})));
+  sockets[3].send(JSON.stringify({type:'leave'}));
   await closed;
   assert.deepEqual(JSON.parse((await request('health')).text),{rooms:0,clients:0});
   console.log('Standalone HTTPS, verified WSS peers, matching snapshots and room cleanup passed');
