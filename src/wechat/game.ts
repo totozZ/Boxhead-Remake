@@ -5,7 +5,7 @@ import { applySnapshot } from '../remake/snapshot';
 import { findHost } from './discovery';
 import { privateIPv4, roomPort } from '../remake/lan';
 import { defaultEndpoint, openSocket } from './socket';
-import { Game } from '../remake/core';
+import { difficulties, Game } from '../remake/core';
 import { Renderer, type Scene, type Xsi } from '../remake/render';
 import { TouchInput } from '../remake/touch';
 
@@ -89,10 +89,11 @@ const sounds = new Map<number, Sound>();
 const images: Record<string, HTMLImageElement> = {};
 let pack: Pack, game: Game, renderer: Renderer;
 let room = 12, running = false, visible = true, muted = false;
+let selectedDifficulty = 0;
 let width = 0, height = 0, ratio = 1, left = 0, top = 0;
 let joystick = { x: 0, y: 0 };
 let previous = 0, elapsed = 0;
-const zones = new Map<string, { x: number; y: number; r: number }>();
+const zones = new Map<string, { x: number; y: number; r: number; halfWidth?: number }>();
 const names = ['Boxy','Buttons','Mazey','Gladiator','Strip','Tight','Columns','Castle',
   'Big Boxy','Recty','Patchy','Forest Box','Tight 2','Massive','Thin Line','4 Castles','The Strips','Big One'];
 
@@ -167,6 +168,11 @@ function draw() {
     }
     if (net) {
       text(heading,cx,cy-43,18);
+      if (!game.ticks && code) {
+        c.fillStyle = '#080808dc';
+        c.fillRect(x,cy-87,size,22);
+        text(names[room-1].toUpperCase()+' · '+game.difficulty.label+' · 第 '+game.wave+' 波',cx,cy-76,14,'#ffc354');
+      }
       const parts = diagnostics.split(' · ');
       if (parts.length > 6) {
         c.fillStyle = '#080808dc';
@@ -201,13 +207,23 @@ function draw() {
     }
     if (!game.ticks) {
       zone('lan','局域网',cx-90,cy-88,26,'#205268');
-      if (lanHost) text('LAN '+lanHost,cx,cy+82,14,'#8deaff');
+      if (lanHost) {
+        c.fillStyle = '#080808dc';
+        c.fillRect(x,cy+65,size,26);
+        text('LAN '+lanHost,cx,cy+78,14,'#8deaff');
+      }
       zone('host','建房',cx-84,cy+38,21);
       zone('join',invitation ? '受邀' : '加入',cx,cy-88,23,'#205268');
       if (returning) zone('return','回房',cx+90,cy-88,24,'#167247');
       if (invitation) text(invitation,returning ? cx : cx+78,returning ? cy+103 : cy-88,14);
     }
-    text(game.result || (game.ticks ? '已暂停' : 'BOXHEAD'),cx,cy-42,22);
+    if (game.ticks) text(game.result || '已暂停',cx,cy-42,22);
+    else {
+      zones.set('difficulty',{x:cx,y:cy-43,r:20,halfWidth:79});
+      c.fillStyle = '#205268';
+      c.fillRect(cx-79,cy-60,158,34);
+      text('难度 · '+game.difficulty.label+'  ›',cx,cy-43,16);
+    }
     text(room + ' / ' + names[room-1].toUpperCase(),cx,cy-11);
     zone('prev','‹',cx-108,cy,23);
     zone('next','›',cx+108,cy,23);
@@ -217,7 +233,7 @@ function draw() {
   }
   c.restore();
 }
-function select(id: number, online = false, difficulty = 0) {
+function select(id: number, online = false, difficulty = selectedDifficulty) {
   room = (id+17)%18+1;
   const base = pack.rooms[11];
   const map = { ...pack.rooms[room-1], origins: base.origins, devilHands: base.devilHands };
@@ -315,7 +331,8 @@ function move(f: Finger) {
 }
 function begin(f: Finger) {
   for (const [id,z] of zones) {
-    if (Math.hypot(f.clientX-left-z.x,f.clientY-top-z.y)>z.r) continue;
+    const dx = f.clientX-left-z.x, dy = f.clientY-top-z.y;
+    if (z.halfWidth ? Math.abs(dx)>z.halfWidth || Math.abs(dy)>z.r : Math.hypot(dx,dy)>z.r) continue;
     if (id === 'stick' || id === 'shoot' || id === 'cycle') {
       touch.begin(f.identifier,id);
       move(f);
@@ -342,7 +359,11 @@ function begin(f: Finger) {
       lanHint = '输入电脑的局域网 IPv4 地址';
       wx.showKeyboard({ defaultValue: lanHost, maxLength: 15, multiple: false,
         confirmHold: false, confirmType: 'done', keyboardType: 'text' });
-    } else if (id === 'host') connect(String(room).padStart(2,'0')+'0');
+    } else if (id === 'difficulty') {
+      selectedDifficulty = (selectedDifficulty+1)%difficulties.length;
+      try { wx.setStorageSync('difficulty',selectedDifficulty); } catch { /* Session only. */ }
+      select(room);
+    } else if (id === 'host') connect(String(room).padStart(2,'0')+selectedDifficulty);
     else if (id === 'join') {
       if (invitation) connect(invitation);
       else wx.showKeyboard({ defaultValue: '', maxLength: 9, multiple: false,
@@ -400,6 +421,8 @@ async function boot() {
     const saved = Number(wx.getStorageSync('room'));
     if (Number.isInteger(saved) && saved >= 1 && saved <= 18) room = saved;
     muted = wx.getStorageSync('mute') === 1;
+    const level = wx.getStorageSync('difficulty');
+    if (typeof level === 'number' && Number.isInteger(level) && difficulties[level]) selectedDifficulty = level;
     loadSeat();
   } catch { /* Defaults. */ }
   resize();

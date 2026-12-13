@@ -32,7 +32,7 @@ with sync_playwright() as pw:
                 endpoint:'ws://192.168.2.5:4174/play',saved:Date.now()};
               if(stale) returnSeat.saved-=45000;
               else returnSeat.host='192.168.2.6';
-              sessionStorage.wxStore=JSON.stringify({returnSeat});
+              sessionStorage.wxStore=JSON.stringify({returnSeat,difficulty:stale ? -1 : 2});
             }""", orientation == 'portrait')
         shim = """async () => {
           const buf = await (await fetch('assets/data.bin')).arrayBuffer();
@@ -111,6 +111,7 @@ with sync_playwright() as pw:
             assert page.evaluate("window.keyboard")
             page.evaluate("v=>cb.Confirm({value:v})",code)
             page.wait_for_function("'准备' in labels")
+            assert page.evaluate("'BIG ONE · 进阶 · 第 10 波' in labels")
             assert page.evaluate("destination==='ws://192.168.2.5:4174/play'")
             page.evaluate("tap('邀请')")
             assert page.evaluate("share.query") == 'room='+code
@@ -160,17 +161,23 @@ with sync_playwright() as pw:
             page.evaluate("tap('退出')")
             assert page.evaluate("!saved.returnSeat")
             web.wait_for_function("document.querySelector('#summary').textContent.includes('队友已退出')")
-            page.evaluate("window.labels={};cb.WindowResize();tap('建房')")
+            page.evaluate("window.labels={};cb.WindowResize();tap('难度 · 新手  ›');tap('难度 · 进阶  ›')")
+            assert page.evaluate("saved.difficulty===2 && '难度 · 专家  ›' in labels")
+            page.screenshot(path=f'.local/wx-difficulty-{orientation}.png')
+            page.evaluate("tap('建房')")
             page.wait_for_function("'邀请' in labels")
+            assert page.evaluate("'BIG ONE · 专家 · 第 20 波' in labels")
             page.evaluate("tap('邀请')")
             second = page.evaluate("share.query.split('=')[1]")
-            assert second.startswith("180") and len(second)==9
+            assert second.startswith("182") and len(second)==9
             page.screenshot(path=f'.local/wx-lobby-{orientation}.png')
-            web.goto(base+'?mode=coop&room=18&difficulty=0&online='+second)
+            web.goto(base+'?mode=coop&room=18&difficulty=2&online='+second)
             web.locator("button").wait_for()
+            web.wait_for_function("document.querySelector('header b').textContent.includes('专家')")
             page.evaluate("window.labels={};cb.WindowResize();tap('准备')")
             web.locator("button").click()
             page.wait_for_function("'射击' in labels")
+            web.wait_for_function("document.querySelector('output').textContent.includes('WAVE 20')")
             page.evaluate("tap('暂停')")
             page.wait_for_function("'准备继续' in labels")
             page.evaluate("tap('退出')")
@@ -182,6 +189,7 @@ with sync_playwright() as pw:
             assert page.evaluate("'受邀' in labels")
             page.evaluate("tap('受邀')")
             page.wait_for_function("v=>('房间 '+v) in labels",arg=third)
+            assert page.evaluate("saved.difficulty===2 && 'BOXY · 新手 · 第 1 波' in labels")
             web.wait_for_function("document.querySelector('#summary').textContent.includes('队友未准备')")
             page.evaluate("tap('退出')")
             assert not errors, errors
@@ -189,6 +197,12 @@ with sync_playwright() as pw:
             web.close()
             print(orientation,'cross-client join, controls, reconnect, pause, leave and share passed')
             continue
+        if orientation == 'landscape':
+            page.evaluate("tap('难度 · 专家  ›');tap('难度 · 噩梦  ›');window.labels={};cb.WindowResize()")
+        for level, wave in [('新手',1),('进阶',10),('专家',20),('噩梦',35)]:
+            assert page.evaluate("n=>Object.keys(labels).some(s=>s.includes('WAVE '+n+' '))",wave)
+            page.evaluate("name=>{tap(name);window.labels={};cb.WindowResize()}", '难度 · '+level+'  ›')
+        assert page.evaluate("saved.difficulty===0")
         page.evaluate("""() => {for(let i=0;i<18;i++)tap('›');tap('静音' in labels?'静音':'音效')}""")
         assert page.evaluate("saved.room===12 && saved.mute===1")
         page.evaluate("tap('静音')")
