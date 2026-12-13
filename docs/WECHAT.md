@@ -26,6 +26,15 @@
 - 点击“邀请”才调用 [wx.shareAppMessage](https://developers.weixin.qq.com/minigame/dev/api/share/wx.shareAppMessage.html)，携带 room 查询参数。通过 [启动参数](https://developers.weixin.qq.com/minigame/dev/api/base/app/life-cycle/wx.getLaunchOptionsSync.html) 和 [回到前台事件](https://developers.weixin.qq.com/minigame/dev/api/base/app/life-cycle/wx.onShow.html) 读取房间号，点“受邀”确认加入。邀请不能更改服务器地址。模拟测试仅记录分享参数，不发给联系人。
 - 本地运行 npm run remake，再运行 python tests/wechat.py --online。测试用 wx 接口模拟层将两份构建分别接入真实本机房间服务，覆盖网页和小游戏互为房主、准备、操作、掉线恢复、切后台、退出以及邀请参数入房。
 
+## 局域网选服
+
+按 [本地联机说明](ONLINE.md) 启动电脑服务。手机和电脑接入可信的同一局域网，小游戏初始页点“局域网”，核对发现的电脑地址后点“使用”。若搜索超时或结果不符，点“输入”填写电脑的私网 IPv4 地址，再点“使用”。返回初始页后建房或加入。切换回构建时的服务器可用“默认”。选择只在本次运行有效，房间分享仅传房号，好友需要先选同一台电脑。
+
+- [小游戏网络说明](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/network.html)和[局域网通信说明](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/mDNS.html)描述了同网段、非本机 IP 的连接条件。此处用局域网 WS 连接电脑 TCP 4174，不使用公网中转。
+- [UDP 发送](https://developers.weixin.qq.com/minigame/dev/api/network/udp/UDPSocket.send.html)支持广播，[接收事件](https://developers.weixin.qq.com/minigame/dev/api/network/udp/UDPSocket.onMessage.html)提供来源地址。只在打开选服时广播带随机标识的短请求，最多两次，3 秒结束，收到匹配响应后只展示来源私网地址。没有向网络广播房间号或重连标识。
+- [TCP 连接接口](https://developers.weixin.qq.com/minigame/dev/api/network/tcp/TCPSocket.connect.html)描述客户端连接，不能据此确认小游戏能作为 TCP 监听端。未验证小游戏 mDNS、两台手机无电脑直连、Android 和 iOS 的广播接收及权限差异。当前需要电脑运行本地服务。
+- 通过回环地址实测 UDP、HTTP、WS。微信模拟测试使用合成的发现应答，将选定地址映射到本机测试服务。未向真实网络广播，未做跨设备测试。
+
 ## 验证边界
 
 两个版本都构建后运行 python tests/wechat.py。测试使用 Chromium Canvas2D 和模拟 wx 对象执行工程中的 game.js，检查两种尺寸、十八图、输入、音频调用、存储及前后台。未验证开发者工具导入、包体审核、真机纹理兼容性、音效听感、持续内存占用、微信真机联网或真实分享。脚本与资源字节数是本地统计，不代表平台最终包体。

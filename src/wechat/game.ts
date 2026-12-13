@@ -1,6 +1,8 @@
 import { gunzipSync, strFromU8 } from 'fflate';
 import { session } from '../remake/session';
 import { applySnapshot } from '../remake/snapshot';
+import { findHost } from './discovery';
+import { privateIPv4, roomPort } from '../remake/lan';
 import { openSocket } from './socket';
 import { Game } from '../remake/core';
 import { Renderer, type Scene, type Xsi } from '../remake/render';
@@ -37,6 +39,19 @@ declare const wx: {
 type Launch = { query?: { room?: string } };
 let net: ReturnType<typeof session> | undefined;
 let diagnostics = '';
+let lanMenu = false, lanHost = '', candidate = '', lanHint = '', enteringIP = false;
+let cancelSearch: (() => void) | undefined;
+function search() {
+  cancelSearch?.();
+  lanMenu = true;
+  candidate = '';
+  lanHint = '正在查找同一网络的电脑…';
+  cancelSearch = findHost(ip => {
+    candidate = ip;
+    lanHint = ip ? '找到 ' + ip : '未发现服务，请手动输入电脑 IP';
+    draw();
+  });
+}
 let code = '', heading = '', detail = '', action = '', invitation = '';
 const valid = (value: string) => /^(0[1-9]|1[0-8])[0-3][0-9]{6}$/.test(value);
 const screen = wx.createCanvas();
@@ -136,7 +151,20 @@ function draw() {
       c.restore();
       return;
     }
+    if (lanMenu) {
+      text('局域网',cx,cy-45,18);
+      text(lanHint,cx,cy-17,14);
+      zone('back','返回',cx-108,cy+30,23);
+      zone('manual','输入',cx-54,cy+30,23);
+      zone('scan','查找',cx,cy+30,23);
+      if (candidate) zone('accept','使用',cx+54,cy+30,23,'#167247');
+      if (lanHost) zone('default','默认',cx+108,cy+30,23);
+      c.restore();
+      return;
+    }
     if (!game.ticks) {
+      zone('lan','局域网',cx-90,cy-88,26,'#205268');
+      if (lanHost) text('LAN '+lanHost,cx,cy+82,14,'#8deaff');
       zone('host','建房',cx-84,cy+38,21);
       zone('join',invitation ? '受邀' : '加入',cx,cy-88,23,'#205268');
       if (invitation) text(invitation,cx+78,cy-88,14);
@@ -175,7 +203,8 @@ function connect(value: string) {
   heading = '正在连接';
   action = detail = code = invitation = '';
   const id = Number(value.slice(0,2)), difficulty = Number(value[2]);
-  net = session(value, openSocket, {
+  const endpoint = lanHost ? 'ws://' + lanHost + ':' + roomPort + '/play' : undefined;
+  net = session(value, () => openSocket(endpoint), {
     seat(id) { code = id; },
     stats(value) { diagnostics = value; },
     end() { code = ''; },
@@ -242,6 +271,18 @@ function begin(f: Finger) {
       move(f);
     } else if (id === 'pause') {
       if (net) { clear(); net.pause(); } else pause();
+    } else if (id === 'lan' || id === 'scan') search();
+    else if (id === 'back' || id === 'accept' || id === 'default') {
+      cancelSearch?.();
+      if (id === 'accept') lanHost = candidate;
+      if (id === 'default') lanHost = '';
+      lanMenu = enteringIP = false;
+    } else if (id === 'manual') {
+      cancelSearch?.();
+      enteringIP = true;
+      lanHint = '输入电脑的局域网 IPv4 地址';
+      wx.showKeyboard({ defaultValue: lanHost, maxLength: 15, multiple: false,
+        confirmHold: false, confirmType: 'done', keyboardType: 'text' });
     } else if (id === 'host') connect(String(room).padStart(2,'0')+'0');
     else if (id === 'join') {
       if (invitation) connect(invitation);
@@ -309,7 +350,13 @@ async function boot() {
   }));
   wx.onTouchCancel(clear);
   wx.onKeyboardConfirm?.(({value}) => {
-    if (!running && !net && valid(value)) connect(value);
+    if (running || net) return;
+    if (lanMenu && enteringIP) {
+      enteringIP = false;
+      candidate = privateIPv4(value.trim()) ? value.trim() : '';
+      lanHint = candidate ? '确认 ' + candidate : '请输入有效的局域网 IPv4 地址';
+      draw();
+    } else if (!lanMenu && valid(value)) connect(value);
   });
   function receive(options?: Launch) {
     const value = options?.query?.room ?? '';
@@ -317,7 +364,7 @@ async function boot() {
   }
   receive(wx.getLaunchOptionsSync?.());
   draw();
-  wx.onHide(() => { visible = false; if (running) net?.pause(); pause(); });
+  wx.onHide(() => { cancelSearch?.(); lanMenu = enteringIP = false; visible = false; if (running) net?.pause(); pause(); });
   wx.onShow(options => { visible = true; receive(options); resize(); draw(); });
   wx.onWindowResize(() => { resize(); draw(); });
   requestAnimationFrame(frame);

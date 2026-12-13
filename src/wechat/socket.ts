@@ -11,7 +11,7 @@ interface Task {
 }
 declare const wx: { connectSocket(options: {url: string; protocols: string[]; tcpNoDelay: boolean}): Task };
 
-export function openSocket(): RoomSocket {
+export function openSocket(url = __SOCKET_URL__): RoomSocket {
   let task: Task | undefined;
   const socket: RoomSocket = {
     readyState: 0, bufferedAmount: 0, onopen: null, onmessage: null, onclose: null,
@@ -33,7 +33,7 @@ export function openSocket(): RoomSocket {
     task?.close({});
   }
   try {
-    task = wx.connectSocket({ url: __SOCKET_URL__, protocols: ['boxhead-v1'], tcpNoDelay: true });
+    task = wx.connectSocket({ url, protocols: ['boxhead-v1'], tcpNoDelay: true });
     task.onOpen(() => {
       if (socket.readyState !== 0) return;
       clearTimeout(timeout);

@@ -31,7 +31,23 @@ with sync_playwright() as pw:
           const callbacks = window.cb = {};
           window.labels = {}; window.plays = []; window.saved = {};
           window.wx = {
+            createUDPSocket() {
+              let recv;
+              return {
+                bind:()=>55000,close:()=>window.udpClosed=true,
+                onMessage:f=>recv=f,onError:()=>{},
+                send({message,address,port}) {
+                  window.probe={address,port};
+                  const reply=ip=>recv({message:new TextEncoder().encode(message.replace('FIND','HERE')).buffer,
+                    remoteInfo:{address:ip,port}});
+                  reply('8.8.8.8');
+                  reply('192.168.2.5');
+                }
+              };
+            },
             connectSocket({url,protocols}) {
+              window.destination=url;
+              if(url==='ws://192.168.2.5:4174/play')url='ws://127.0.0.1:5174/play';
               const ws=window.peer=new WebSocket(url, protocols);
               return {send:({data,complete})=>{ws.send(data);complete()},close:()=>ws.close(),
                 onMessage:f=>ws.onmessage=f,onOpen:f=>ws.onopen=f,onClose:f=>ws.onclose=f,onError:f=>ws.onerror=f};
@@ -64,6 +80,14 @@ with sync_playwright() as pw:
         }""")
         page.add_script_tag(content=js)
         page.wait_for_function('!!cb.TouchStart',timeout=5000)
+        page.evaluate("tap('局域网')")
+        assert page.evaluate("udpClosed && probe.address==='255.255.255.255' && probe.port===4175")
+        assert page.evaluate("'找到 192.168.2.5' in labels")
+        page.screenshot(path=f'.local/wx-lan-{orientation}.png')
+        page.evaluate("tap('输入');cb.Confirm({value:'192.168.3.300'})")
+        assert page.evaluate("'请输入有效的局域网 IPv4 地址' in labels")
+        page.evaluate("tap('输入');cb.Confirm({value:'192.168.2.5'});tap('使用')")
+        assert page.evaluate("'LAN 192.168.2.5' in labels")
         if '--online' in sys.argv:
             web = browser.new_page()
             web.set_default_timeout(5000)
@@ -76,6 +100,7 @@ with sync_playwright() as pw:
             assert page.evaluate("window.keyboard")
             page.evaluate("v=>cb.Confirm({value:v})",code)
             page.wait_for_function("'准备' in labels")
+            assert page.evaluate("destination==='ws://192.168.2.5:4174/play'")
             page.evaluate("tap('邀请')")
             assert page.evaluate("share.query") == 'room='+code
             web.locator("button").click()
