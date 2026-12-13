@@ -1,8 +1,9 @@
 """Run the built mini game against a wx shim backed by Chromium Canvas2D."""
-import json, sys
+import json, os, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+base = os.getenv("REMAKE_URL", "http://127.0.0.1:5174/")
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
     for orientation,w,h in [('portrait',390,844), ('landscape',844,390)]:
@@ -20,12 +21,12 @@ with sync_playwright() as pw:
                 req.fulfill(content_type='text/html',body='<body style="margin:0"></body>')
             else:
                 req.fulfill(path=str(root/path))
-        page.route("http://127.0.0.1:5174/wx-test/**", route)
+        page.route(base+"wx-test/**", route)
         if '--online' in sys.argv:
-            page.goto('http://127.0.0.1:5174/remake-assets/manifest.json')
+            page.goto(base+'remake-assets/manifest.json')
             page.set_content('<base href="/wx-test/"><body style="margin:0"></body>')
         else:
-            page.goto('http://127.0.0.1:5174/wx-test/')
+            page.goto(base+'wx-test/')
         page.evaluate("""async () => {
           const buf = await (await fetch('assets/data.bin')).arrayBuffer();
           const callbacks = window.cb = {};
@@ -47,7 +48,7 @@ with sync_playwright() as pw:
             },
             connectSocket({url,protocols}) {
               window.destination=url;
-              if(url==='ws://192.168.2.5:4174/play')url='ws://127.0.0.1:5174/play';
+              if(url==='ws://192.168.2.5:4174/play')url='ws://'+location.host+'/play';
               const ws=window.peer=new WebSocket(url, protocols);
               return {send:({data,complete})=>{ws.send(data);complete()},close:()=>ws.close(),
                 onMessage:f=>ws.onmessage=f,onOpen:f=>ws.onopen=f,onClose:f=>ws.onclose=f,onError:f=>ws.onerror=f};
@@ -92,7 +93,7 @@ with sync_playwright() as pw:
             web = browser.new_page()
             web.set_default_timeout(5000)
             page.set_default_timeout(5000)
-            web.goto('http://127.0.0.1:5174/?mode=coop&room=18&difficulty=1')
+            web.goto(base+'?mode=coop&room=18&difficulty=1')
             web.locator('#host').click()
             web.wait_for_function("document.querySelector('strong').textContent.startsWith('房间 ')")
             code = web.locator('strong').inner_text().split()[-1]
@@ -128,7 +129,7 @@ with sync_playwright() as pw:
             second = page.evaluate("share.query.split('=')[1]")
             assert second.startswith("180") and len(second)==9
             page.screenshot(path=f'.local/wx-lobby-{orientation}.png')
-            web.goto('http://127.0.0.1:5174/?mode=coop&room=18&difficulty=0&online='+second)
+            web.goto(base+'?mode=coop&room=18&difficulty=0&online='+second)
             web.locator("button").wait_for()
             page.evaluate("window.labels={};cb.WindowResize();tap('准备')")
             web.locator("button").click()
@@ -136,7 +137,7 @@ with sync_playwright() as pw:
             page.evaluate("tap('暂停')")
             page.wait_for_function("'准备继续' in labels")
             page.evaluate("tap('退出')")
-            web.goto('http://127.0.0.1:5174/?mode=coop&room=1')
+            web.goto(base+'?mode=coop&room=1')
             web.locator("#host").click()
             web.wait_for_function("document.querySelector('strong').textContent.startsWith('房间 ')")
             third = web.locator('strong').inner_text().split()[-1]

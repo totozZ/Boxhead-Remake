@@ -1,6 +1,6 @@
 """Exercise the actual room server with an impaired WebSocket client on 5174."""
 from playwright.sync_api import sync_playwright, expect
-import re
+import os, re
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
@@ -34,7 +34,7 @@ with sync_playwright() as pw:
         }
       };
     """)
-    a.goto('http://127.0.0.1:5174/?room=18&mode=coop&difficulty=1')
+    a.goto(os.getenv('REMAKE_URL','http://127.0.0.1:5174/')+'?room=18&mode=coop&difficulty=1')
     a.locator('#host').click()
     expect(a.locator('strong')).to_have_text(re.compile('房间 [0-9]{9}'))
     b.goto(a.url)

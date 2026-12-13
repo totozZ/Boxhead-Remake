@@ -2,7 +2,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
-import { Game, type Input } from '../src/remake/core';
+import { Game, type Input, type Room as MapData } from '../src/remake/core';
 import { snapshot } from '../src/remake/snapshot';
 
 const idle = (): Input => ({ x: 0, y: 0, fire: false });
@@ -14,11 +14,19 @@ const send = (ws: WebSocket | undefined, data: unknown) => {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
 };
 
-export function attachRooms(server: Server) {
+function localMap(id: number): MapData {
+  const file = 'room' + (id === 12 ? '' : '-' + id) + '.json';
+  const map = JSON.parse(readFileSync('.local/web/remake-assets/' + file, 'utf8'));
+  const { origins, devilHands } = JSON.parse(readFileSync('.local/web/remake-assets/room.json', 'utf8'));
+  return { ...map, origins, devilHands };
+}
+
+export function attachRooms(server: Server, loadMap = localMap) {
   const hub = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   const rooms = new Map<string, Room>();
   server.on('upgrade', (req, socket, head) => {
     if (req.url !== '/play') return;
+    if (hub.clients.size >= 160) return socket.destroy();
     // Native SocketTask may omit Origin. Browsers must still be same-origin.
     const native = !req.headers.origin && req.headers['sec-websocket-protocol'] === 'boxhead-v1';
     if (!native && !['http://', 'https://'].some(p => req.headers.origin === p + req.headers.host))
@@ -93,10 +101,7 @@ export function attachRooms(server: Server) {
         if (!room.game || room.finished) {
           const id = Number(room.code.slice(0, 2));
           try {
-            const file = 'room' + (id === 12 ? '' : '-' + id) + '.json';
-            const map = JSON.parse(readFileSync('.local/web/remake-assets/' + file, 'utf8'));
-            const { origins, devilHands } = JSON.parse(readFileSync('.local/web/remake-assets/room.json', 'utf8'));
-            room.game = new Game({ ...map, origins, devilHands }, randomInt(0x7fffffff), randomInt(0x7fffffff),
+            room.game = new Game(loadMap(id), randomInt(0x7fffffff), randomInt(0x7fffffff),
               { coop: true, difficulty: Number(room.code[2]) });
           } catch { return closeRoom(room, 'map'); }
           room.finished = false;
@@ -157,9 +162,15 @@ export function attachRooms(server: Server) {
       }
     }
   }, 40);
-  server.on('close', () => {
+  let stopped = false;
+  function stop() {
+    if (stopped) return;
+    stopped = true;
     clearInterval(timer);
     for (const ws of hub.clients) ws.terminate();
     hub.close();
-  });
+    rooms.clear();
+  }
+  server.once('close', stop);
+  return { stop, counts: () => ({ rooms: rooms.size, clients: hub.clients.size }) };
 }

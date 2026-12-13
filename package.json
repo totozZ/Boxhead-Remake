@@ -10,10 +10,12 @@
     "test": "vitest run",
     "extract": "python tools/extraction/extract.py",
     "remake": "vite --config vite.remake.ts",
+    "build:server": "esbuild server/main.ts --bundle --platform=node --target=node22 --outfile=.local/host/game.cjs",
+    "serve:remake": "node .local/host/game.cjs",
     "lan": "node tools/lan.mjs",
     "preview:remake": "vite preview --config vite.remake.ts --port 4174 --strictPort",
     "build:wechat": "tsc && node tools/wechat/build.mjs",
-    "build:remake": "tsc && vite build --config vite.remake.ts",
+    "build:remake": "tsc && vite build --config vite.remake.ts && npm run build:server",
     "bench:routes": "node --experimental-transform-types tests/navigation-bench.mjs",
     "test:reference": "python tools/reference/sample.py && node --experimental-transform-types tests/reference.mjs",
     "replay": "node --experimental-transform-types tests/replay.mjs"
@@ -26,6 +28,7 @@
   },
   "devDependencies": {
     "@types/ws": "^8.18.1",
+    "esbuild": "^0.25.12",
     "happy-dom": "^20.14.5",
     "typescript": "^5.8.0",
     "vite": "^6.2.0",

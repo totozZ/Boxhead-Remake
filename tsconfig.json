@@ -14,5 +14,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "tests", "vite.config.ts", "vite.remake.ts"]
+  "include": ["src", "server", "tests", "vite.config.ts", "vite.remake.ts"]
 }

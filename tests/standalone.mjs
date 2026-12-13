@@ -1,0 +1,75 @@
+import { spawn, execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { get } from 'node:https';
+import { mkdtempSync, readFileSync, unlinkSync, rmdirSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import assert from 'node:assert/strict';
+import { WebSocket } from 'ws';
+
+const dir = mkdtempSync(join(tmpdir(), 'boxhead-host-'));
+const cert = join(dir,'test.crt'), key = join(dir,'test.key');
+const gitSSL = 'C:/Program Files/Git/usr/bin/openssl.exe';
+const ssl = existsSync(gitSSL) ? gitSSL : 'openssl';
+const sockets = [];
+let child;
+try {
+  execFileSync(ssl,['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=127.0.0.1',
+    '-addext','subjectAltName=IP:127.0.0.1','-out',cert,'-keyout',key],{windowsHide:true,stdio:'ignore'});
+  const ca = readFileSync(cert);
+  child = spawn(process.execPath,[resolve('.local/host/game.cjs')],{cwd:dir,windowsHide:true,
+    env:{...process.env,BOXHEAD_WEB:resolve('dist-remake'),BOXHEAD_PORT:'0',BOXHEAD_CERT:cert,BOXHEAD_KEY:key},
+    stdio:['ignore','pipe','inherit']});
+  const signal = AbortSignal.timeout(12000);
+  const [line] = await once(child.stdout,'data',{signal});
+  const base = line.toString().trim();
+  assert.match(base,/^https:\/\/127\.0\.0\.1:\d+\/$/);
+  async function request(path) {
+    const req = get(base+path,{ca,signal});
+    const [res] = await once(req,'response',{signal});
+    assert.equal(res.socket.authorized,true);
+    let text = '';
+    for await (const chunk of res) text += chunk;
+    return {text,status:res.statusCode};
+  }
+  const html = await request('');
+  assert.equal(html.status,200);
+  const script = html.text.match(/src="\/(assets\/[^"]+\.js)"/)[1];
+  assert.equal((await request(script)).status,200);
+  assert.equal((await request('remake-assets/room.json')).status,200);
+  assert.equal((await request('game.cjs')).status,404);
+  const connect = async (code,native=false) => {
+    const ws = new WebSocket(base.replace('https:', 'wss:')+'play',
+      native ? ['boxhead-v1'] : [], {ca,origin:native ? undefined : new URL(base).origin});
+    sockets.push(ws);
+    await once(ws,'open',{signal});
+    ws.send(JSON.stringify({type:'join',code}));
+    const [raw] = await once(ws,'message',{signal});
+    return JSON.parse(raw);
+  };
+  const first = await connect('181');
+  const second = await connect(first.code,true);
+  assert.equal(second.index,1);
+  assert.deepEqual(JSON.parse((await request('health')).text),{rooms:1,clients:2});
+  const states = sockets.map(ws=>new Promise((resolve,reject)=>{
+    signal.addEventListener('abort',()=>reject(Error('No state')),{once:true});
+    ws.on('message',raw=>{
+      const m=JSON.parse(raw);
+      if(m.type==='state') resolve(m.state);
+    });
+    ws.send(JSON.stringify({type:'ready'}));
+  }));
+  const [a,b]=await Promise.all(states);
+  assert.equal(a.ticks,1);
+  assert.deepEqual(a,b);
+  const closed = Promise.all(sockets.map(ws=>once(ws,'close',{signal})));
+  sockets[0].send(JSON.stringify({type:'leave'}));
+  await closed;
+  assert.deepEqual(JSON.parse((await request('health')).text),{rooms:0,clients:0});
+  console.log('Standalone HTTPS, verified WSS peers, matching snapshots and room cleanup passed');
+} finally {
+  for (const ws of sockets) ws.terminate();
+  if (child && child.exitCode===null && child.kill()) await once(child,'exit');
+  for (const path of [cert,key]) if (existsSync(path)) unlinkSync(path);
+  rmdirSync(dir);
+}
