@@ -8,6 +8,7 @@ export type Room = {
   start: Pair;
   spawn: Pair[];
   barrels?: Pair[];
+  walls?: Pair[];
   solids: [number, number, number, number][];
 };
 export type Input = {
@@ -184,9 +185,12 @@ export class Game {
     endY: number;
     until: number;
   };
+  readonly walls = new Map<number, { x: number; y: number; hp: number; fade: number }>();
+  readonly rubble: Pair[] = [];
   readonly barrels = new Map<number, Pair>();
   blasts: { x: number; y: number; frame: number }[] = [];
   private blocked = new Set<number>();
+  private breach?: Float64Array;
   private readonly distance: Float64Array;
   private readonly neighbors: Int32Array;
   private readonly queue: Int32Array;
@@ -211,6 +215,8 @@ export class Game {
         for (let x = Math.max(0, l); x < Math.min(r, room.size[0]); x++)
           this.blocked.add(this.key(x, y));
 
+    for (const [x, y] of room.walls ?? [])
+      this.walls.set(this.key(x, y), { x, y, hp: 1000, fade: 5 });
     for (const point of room.barrels ?? [])
       this.barrels.set(this.key(...point), point);
     // Actor reservations are
@@ -281,7 +287,9 @@ export class Game {
       y < 0 ||
       x >= this.room.size[0] ||
       y >= this.room.size[1] ||
-      this.blocked.has(this.key(x, y)) || this.barrels.has(this.key(x, y))
+      this.blocked.has(this.key(x, y)) ||
+      this.barrels.has(this.key(x, y)) ||
+      this.walls.has(this.key(x, y))
     );
   }
   private mapFree(x: number, y: number, r: number) {
@@ -413,6 +421,31 @@ export class Game {
         queue[end++] = next;
       }
     }
+    // Keep the open route preferred. Only isolated actors consult this
+    // second field, which permits cardinal steps through breakable cells.
+    if (!this.walls.size) {
+      this.breach = undefined;
+      return;
+    }
+    const breach = (this.breach ??= new Float64Array(distance.length));
+    breach.fill(Infinity);
+    breach[this.goal] = 0;
+    end = 1;
+    const [width, height] = this.room.size;
+    for (let head = 0; head < end; head++) {
+      const cell = queue[head];
+      const col = cell % width;
+      const row = Math.floor(cell / width);
+      for (let i = 0; i < directions.length; i += 2) {
+        const a = col + directions[i][0], b = row + directions[i][1];
+        if (a < 0 || b < 0 || a >= width || b >= height) continue;
+        const next = this.key(a, b);
+        if (breach[next] !== Infinity || this.blocked.has(next) || this.barrels.has(next))
+          continue;
+        breach[next] = breach[cell] + 1;
+        queue[end++] = next;
+      }
+    }
   }
   private spawn(devil = false) {
     const points = devil ? this.room.devilSpawn! : this.room.spawn;
@@ -504,6 +537,26 @@ export class Game {
       else item.available = this.ticks + 30 * fps + 2;
     }
   }
+  private damageWall(id: number, damage: number) {
+    const wall = this.walls.get(id);
+    if (!wall || wall.hp <= 0) return;
+    wall.hp = Math.max(0, wall.hp - damage);
+    if (!wall.hp) {
+      wall.fade--;
+      this.rubble.push([wall.x, wall.y]);
+    }
+  }
+  private advanceWalls() {
+    this.rubble.length = 0;
+    let changed = false;
+    for (const [id, wall] of this.walls) {
+      if (!wall.hp && --wall.fade === 0) {
+        this.walls.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) this.rebuildEdges();
+  }
   private detonate(first: number) {
     // Remove before propagating so overlapping chains visit each object once.
     const pending = [first];
@@ -517,6 +570,10 @@ export class Game {
       for (const actor of [this.player, ...this.enemies]) {
         const d = Math.hypot(actor.x - x, actor.y - y);
         if (d <= 2) this.hurt(actor, x, y, d <= 1 ? 100 : d <= 1.5 ? 75 : 50);
+      }
+      for (const [key, wall] of this.walls) {
+        const d = Math.hypot(wall.x - x, wall.y - y);
+        if (d <= 2) this.damageWall(key, d <= 1 ? 100 : d <= 1.5 ? 75 : 50);
       }
       for (const [next, [a, b]] of this.barrels)
         if (Math.hypot(a - x, b - y) <= 2) pending.push(next);
@@ -623,10 +680,12 @@ export class Game {
     this.cooldown = uzi ? 4 : 8;
     if (uzi) this.ammo--;
     this.sounds.push(uzi ? 562 : 558);
+    const damage = uzi ? 35 : this.best >= 8 ? 52 : 26;
+    if (!hit) this.damageWall(object, damage);
     if (!hit && this.barrels.has(object)) this.detonate(object);
     else if (!hit && Number.isFinite(wall)) this.sounds.push(553);
     else if (hit) {
-      this.hurt(hit, startX, startY, uzi ? 35 : this.best >= 8 ? 52 : 26);
+      this.hurt(hit, startX, startY, damage);
     }
     this.shot = {
       weapon: this.weapon,
@@ -722,6 +781,12 @@ export class Game {
             return false;
           }
         }
+        for (const [id, wall] of this.walls) {
+          if (Math.abs(x - wall.x) <= 0.75 && Math.abs(y - wall.y) <= 0.75) {
+            this.damageWall(id, 50);
+            return false;
+          }
+        }
         // Entry lanes are walkable for enemies even outside the player boundary.
         if (
           this.wall(x - 0.25, y - 0.25) ||
@@ -777,6 +842,8 @@ export class Game {
         if (dx === u && dy === v) {
           this.hurt(p, z.x, z.y, 50, true);
           this.sounds.push(540);
+        } else {
+          this.damageWall(this.key(x + u, y + v), 50);
         }
         z.animate('Zombie_Stand', 0);
         z.wait = 10;
@@ -796,6 +863,27 @@ export class Game {
       this.sounds.push(546);
       return;
     }
+    const cell = this.key(x, y);
+    const breach = this.distance[cell] === Infinity ? this.breach : undefined;
+    if (!z.target && breach) {
+      for (const [u, v] of directions) {
+        if (Math.abs(u) + Math.abs(v) !== 1) continue;
+        const id = this.key(x + u, y + v);
+        const wall = this.walls.get(id);
+        if (!wall || wall.x !== x + u + 0.5 || wall.y !== y + v + 0.5 ||
+            breach[id] >= breach[cell]) continue;
+        if (!wall.hp) return;
+        z.dir = direction(u, v);
+        if (devil) {
+          this.damageWall(id, 50);
+          z.wait = 10;
+        } else {
+          z.animate('Zombie_Attack', 0);
+          this.sounds.push(546);
+        }
+        return;
+      }
+    }
     if (!z.target) {
       let best = Infinity;
       for (const [u, v] of directions) {
@@ -809,7 +897,7 @@ export class Game {
         )
           continue;
         const cost =
-          this.distance[this.key(a, b)] + Math.hypot(dx - u, dy - v) * 0.01;
+          (breach ?? this.distance)[this.key(a, b)] + Math.hypot(dx - u, dy - v) * 0.01;
         if (
           cost >= best ||
           this.enemies.some(
@@ -842,6 +930,7 @@ export class Game {
   step(input: Input) {
     this.sounds.length = 0;
     this.splats.length = 0;
+    this.advanceWalls();
     if (this.blasts.length)
       this.blasts = this.blasts.filter((blast) => (blast.frame += 2.5) < 18);
     if (this.result) {

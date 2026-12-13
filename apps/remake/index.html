@@ -112,15 +112,16 @@
       cursor: pointer;
     }
     nav {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      width: min(620px, 95vw);
       justify-content: center;
       gap: 3px;
       max-width: 95%;
     }
     nav a {
       text-decoration: none;
-      padding: 8px;
+      padding: 7px 2px;
       background: #111e;
       border-bottom: 3px solid #666;
       color: #ddd;
@@ -130,6 +131,11 @@
       border-color: #ee392b;
       color: white;
       background: #351713;
+    }
+    @media (max-width: 620px), (max-height: 550px) {
+      #panel { overflow: auto; align-content: safe center; gap: 5px; }
+      nav { grid-template-columns: repeat(3, 1fr); max-height: 100px; overflow: auto; }
+      nav a { padding: 4px 1px; font-size: 11px; }
     }
     #characters { display: flex; gap: 3px; }
     #panel #characters label {

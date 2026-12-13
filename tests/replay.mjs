@@ -130,8 +130,17 @@ console.log(
 );
 
 // Check reachability independently of the game's flattened collision keys.
-for (const [id, count, death, barrels = 0] of [
+for (const [id, count, death, barrels = 0, walls = 0] of [
   [1, 12, 626, 12],
+  [2, 16, 419, 12],
+  [3, 67, 910, 6, 12],
+  [4, 4, 715, 20, 6],
+  [5, 13, 590, 2, 6],
+  [6, 34, 618, 6],
+  [7, 44, 407, 12, 12],
+  [8, 49, 810, 8, 12],
+  [14, 86, 707, 10, 87],
+  [16, 165, 985, 32, 24],
   [9, 20, 921, 24],
   [10, 30, 678, 6],
   [11, 11, 919, 6],
@@ -159,6 +168,9 @@ for (const [id, count, death, barrels = 0] of [
   const [width, height] = map.size;
   const occupied = new Set(map.barrels.map((pt) => pt.map(Math.floor).join(',')));
   assert.equal(occupied.size, barrels);
+  assert.equal(map.walls.length, walls);
+  assert.equal(new Set(map.walls.map(String)).size, walls);
+  // Destructible walls can open. Check connectivity after removing them.
   const queue = [map.start.map(Math.floor)];
   const seen = new Set();
   for (const [x, y] of queue) {
@@ -170,7 +182,7 @@ for (const [id, count, death, barrels = 0] of [
     seen.add(x + ',' + y);
     queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
   }
-  for (const pt of [map.start, ...map.spawn, ...map.devilSpawn, ...map.pickups])
+  for (const pt of [...map.starts, ...map.walls, ...map.spawn, ...map.devilSpawn, ...map.pickups])
     assert.ok(
       seen.has(pt.map(Math.floor).join(',')),
       'room ' + id + ' unreachable ' + pt,
@@ -180,6 +192,7 @@ for (const [id, count, death, barrels = 0] of [
     origins: room.origins,
     devilHands: room.devilHands,
   });
+  assert.equal(run.walls.size, walls);
   if (id === 18) {
     assert.deepEqual(map.size, [87, 87]);
     assert.equal(map.spawn.length, 164);

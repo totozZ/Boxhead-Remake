@@ -25,9 +25,9 @@ names = {i.text: n.text for x in tags if x.get("type") == "ExportAssetsTag"
          for i, n in zip(x[0], x[1])}
 sprites = {x.get("spriteId"): x[0] for x in tags if x.get("type") == "DefineSpriteTag"}
 bounds = {x.get("shapeId"): x.find("shapeBounds") for x in tags if x.get("shapeId")}
-images = [631, 614, 67, 69, 70, 72, 76, 78, 116, 118, 121, 123, 129, 131, 135, 137, 594, 595, 596, 597, 598, 645, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 709, 710, 711, 712, 720, 722, 723, 725, 729, 731, 733, 735, 736, 738, 740, 716, 717, 718, 719, 749, 750, 751]
+images = [100, 102, 105, 106, 108, 140, 142, 144, 146, 148, 631, 614, 67, 69, 70, 72, 76, 78, 116, 118, 121, 123, 129, 131, 135, 137, 594, 595, 596, 597, 598, 645, 675, 677, 692, 694, 696, 698, 701, 703, 705, 707, 709, 710, 711, 712, 720, 722, 723, 725, 729, 731, 733, 735, 736, 738, 740, 716, 717, 718, 719, 749, 750, 751]
 sounds = [548, 539, 540, 542, 543, 544, 545, 546, 551, 553, 558, 562]
-ffdec("-selectid", ",".join(map(str, images + sounds + [590, 568])), "-format",
+ffdec("-selectid", ",".join(map(str, images + sounds + [590, 568, 660])), "-format",
       "sprite:png,shape:png,sound:wav", "-export", "sprite,shape,sound", TMP / "out", "Boxhead_2Play.swf")
 files = {}
 for i in images + sounds:
@@ -52,6 +52,13 @@ for frame in range(1, 19):
     key = f"blast-{frame - 1}"
     files[key] = key + ".png"
     src, = (TMP / "out").glob(f"sprites/DefineSprite_568_*/{frame}.png")
+    shutil.copyfile(src, OUT / files[key])
+
+
+for frame in range(1, 11):
+    key = f"wall-{frame - 1}"
+    files[key] = key + ".png"
+    src, = (TMP / "out").glob(f"sprites/DefineSprite_660_*/{frame}.png")
     shutil.copyfile(src, OUT / files[key])
 
 
@@ -87,16 +94,22 @@ def obstacle(symbol):
                 collision=rect("73", mm))
 
 
-obstacles = {key: obstacle(key) for key in ("75", "79", "119", "124", "132", "138")}
-levels = {1: ("99", 12), 9: ("114", 20), 10: ("115", 30), 11: ("120", 11), 12: ("125", 48), 13: ("126", 199), 15: ("128", 44), 17: ("134", 85), 18: ("139", 37)}
+obstacles = {key: obstacle(key) for key in ("75", "79", "103", "109", "149", "119", "124", "132", "138")}
+levels = {
+    2: ("104", 16), 3: ("113", 67), 4: ("143", 4), 5: ("145", 13),
+    6: ("150", 34), 7: ("151", 44), 8: ("152", 49),
+    14: ("127", 86), 16: ("133", 165),
+    1: ("99", 12), 9: ("114", 20), 10: ("115", 30), 11: ("120", 11), 12: ("125", 48), 13: ("126", 199), 15: ("128", 44), 17: ("134", 85), 18: ("139", 37)}
 
 
 def scene(number, symbol, count):
-    room = dict(barrels=[], floor=[], blocks=[], spawn=[], devilSpawn=[], solids=[], pickups=[],
+    room = dict(walls=[], starts=[], barrels=[], floor=[], blocks=[], spawn=[], devilSpawn=[], solids=[], pickups=[],
                 number=number, pickupOrigin=rect(shape, outer_matrix)[:2])
     for key, matrix in placements(symbol):
         x, y = matrix[4:]
-        if key in ("67", "69"):
+        if key in ("105", "140", "144"):
+            room["floor"].append([key, matrix, rect(key, [1,0,0,1,0,0])[:2]])
+        elif key in ("67", "69", "142"):
             room["floor"].append([key, matrix, rect(str(int(key)-1), [1,0,0,1,0,0])[:2]])
         elif key in obstacles:
             assert matrix[:4] == [1,0,0,1]
@@ -105,13 +118,15 @@ def scene(number, symbol, count):
             room["solids"].append([round((v + (x,y)[i%2])/32) for i,v in enumerate(obj["collision"])])
         elif key in ("85", "88"):
             room["spawn" if key == "85" else "devilSpawn"].append([int(x//32), int(y//32)])
+        elif key == "112":
+            room["walls"].append([int(x//32)+.5, int(y//32)+.5])
         elif key == "91":
             room["barrels"].append([int(x//32)+.5, int(y//32)+.5])
         elif key == "94":
             room["pickups"].append([int(x//32)+.5, int(y//32)+.5])
         elif key == "82":
-            assert "start" not in room
-            room["start"] = [int(x//32)+.5,int(y//32)+.5]
+            room["starts"].append([int(x//32)+.5, int(y//32)+.5])
+            room["start"] = room["starts"][0]
         elif key == "98":
             room["size"] = [round(v/32) for v in rect("97",matrix)[2:]]
         else:

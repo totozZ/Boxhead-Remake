@@ -643,3 +643,43 @@ describe('room barrels', () => {
     expect(g.kills).toBe(1);
   });
 });
+
+describe('breakable scenery', () => {
+  const corridor: Room = {
+    ...room,
+    walls: [[13.5, 10.5]],
+    solids: [[13, 0, 14, 10], [13, 11, 14, 30]],
+  };
+  it('keeps blocking until fade ends, then opens the stationary route', () => {
+    const g = new Game(corridor);
+    const shot = { ...idle, fire: true, spread: false };
+    for (let i = 0; i < 38; i++) {
+      g.step(shot);
+      advance(g, 7);
+    }
+    expect([...g.walls.values()][0].hp).toBe(12);
+    g.step(shot);
+    expect(g.rubble).toEqual(corridor.walls);
+    advance(g, 3);
+    expect(g.walls.size).toBe(1);
+    expect(g['distance'][10 * 30 + 14]).toBe(Infinity);
+    g.step(idle);
+    expect(g.walls.size).toBe(0);
+    expect(g['distance'][10 * 30 + 14]).toBe(4);
+    expect(new Game(corridor).walls.size).toBe(1);
+  });
+  it('lets isolated zombies reach and break a wall', () => {
+    const g = new Game(corridor);
+    const z = new Actor(17.5, 10.5);
+    g.enemies.push(z);
+    g.remaining = 0;
+    advance(g, 800);
+    expect(g.walls.size).toBe(0);
+    expect(z.x).toBeLessThan(13);
+  });
+  it('applies nearby blast damage without deleting an intact wall', () => {
+    const g = new Game({ ...corridor, barrels: [[12.5, 10.5]] });
+    g.step({ ...idle, fire: true });
+    expect([...g.walls.values()][0].hp).toBe(900);
+  });
+});
