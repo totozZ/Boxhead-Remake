@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { bindAudio, SoundMixer } from './audio';
-import { Actor, Game, difficulties, type PlayerState, type Slot, type GameOptions } from './core';
+import { Game, difficulties, type PlayerState, type Slot, type GameOptions } from './core';
 import { characters, load, Renderer, upgrades } from './render';
 
 const panel = document.querySelector<HTMLElement>('#panel')!;
@@ -67,7 +67,28 @@ async function boot() {
     [17, 'The Strips'],
     [18, 'Big One'],
   ]);
-  const requested = Number(new URLSearchParams(location.search).get('room'));
+  const params = new URLSearchParams(location.search);
+  const preferenceKey = 'boxhead-remake.selection.v1';
+  function savedSelection(): Record<string, string> {
+    try {
+      const saved = JSON.parse(localStorage.getItem(preferenceKey) ?? '{}');
+      if (saved && typeof saved === 'object' && !Array.isArray(saved))
+        return Object.fromEntries(Object.entries(saved).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+    } catch { /* Private browsing or invalid data. */ }
+    return {};
+  }
+  // Only plain mode entries resume previous selections. Shared links stay reproducible.
+  const entry = params.get('mode');
+  const saved = savedSelection();
+  if (params.size === 1 && entry && ['solo', 'coop', 'duel'].includes(entry)) {
+    for (const key of ['character', 'skin2', 'difficulty', 'speed', 'devils', 'target', 'left'])
+      if (saved[key]) params.set(key, saved[key]);
+    const last = saved['room-' + entry];
+    params.set('room', levels.has(Number(last)) ? last : entry === 'solo' ? '9' : '1');
+    if (!params.has('character')) params.set('character', 'Bambo');
+    if (!params.has('skin2')) params.set('skin2', 'Swat');
+  }
+  const requested = Number(params.get('room'));
   const number = levels.has(requested) ? requested : 12;
   const name = levels.get(number)!;
   document.title = 'Boxhead Remake · ' + name;
@@ -76,12 +97,13 @@ async function boot() {
   const difficulty = document.querySelector<HTMLSelectElement>('#difficulty')!;
   const speed = document.querySelector<HTMLSelectElement>('#speed')!;
   const devils = document.querySelector<HTMLInputElement>('#devils')!;
-  const params = new URLSearchParams(location.search);
   const replay = import.meta.env.DEV && number === 12 && Number(params.get('replay')) > 0;
   difficulties.forEach(({ label, wave }, index) => {
     difficulty.add(new Option(label + ' · 第 ' + wave + ' 波', String(index)));
   });
-  for (const name of characters) skin2.add(new Option(name.toUpperCase(), name));
+  // Card captions in sprite 520 differ from the XSI material identifiers.
+  const captions = { Swat: 'BON', Bond: 'BIND', GIJOE: 'BERT', Bambo: 'BAMBO' };
+  for (const name of characters) skin2.add(new Option(captions[name], name));
   skin2.value = 'Bond';
   if (!replay) {
     for (const select of [difficulty, speed, mode, skin2, target, left]) {
@@ -130,7 +152,12 @@ async function boot() {
   const nav = document.querySelector('nav')!;
   for (const [id, label] of levels) {
     const link = document.createElement('a');
-    link.textContent = id + ' ' + label.toUpperCase();
+    const preview = new Image();
+    preview.alt = '';
+    preview.src = '/remake-assets/preview-' + id + '.png';
+    preview.onerror = () => preview.remove();
+    link.append(preview, id + ' ' + label.toUpperCase());
+    link.onclick = () => remember(id);
     link.href = '?room=' + id;
     link.title = '切换地图并新开一局';
     if (id === number) link.setAttribute('aria-current', 'page');
@@ -140,9 +167,34 @@ async function boot() {
     new Game(assets.room, 12, crypto.getRandomValues(new Uint32Array(1))[0], settings());
   let game = newGame();
   const renderer = new Renderer(canvas.getContext('2d')!, assets, game.best);
-  const selected = new URLSearchParams(location.search).get('character');
+  const selected = params.get('character');
   renderer.character = characters.find((name) => name === selected) ?? 'Swat';
+  function remember(room: number) {
+    if (replay) return;
+    const data = savedSelection();
+    data['room-' + mode.value] = String(room);
+    data.character = renderer.character;
+    data.speed = speed.value;
+    if (mode.value !== 'solo') data.skin2 = skin2.value;
+    if (mode.value === 'duel') {
+      data.target = target.value;
+      data.left = left.value;
+    } else {
+      data.difficulty = difficulty.value;
+      data.devils = devils.checked ? '1' : '0';
+    }
+    try { localStorage.setItem(preferenceKey, JSON.stringify(data)); } catch { /* Optional. */ }
+  }
+  function portrait(index: number) {
+    const card = document.createElement('div');
+    card.className = 'portrait';
+    card.style.backgroundImage = 'url(/remake-assets/portrait-' + (index + 1) + '.png)';
+    return card;
+  }
+  const partnerCard = portrait(skin2.selectedIndex);
+  partnerChoice.prepend(partnerCard);
   function updateLinks() {
+    partnerCard.style.backgroundImage = 'url(/remake-assets/portrait-' + (skin2.selectedIndex + 1) + '.png)';
     partnerChoice.hidden = mode.value === 'solo';
     renderer.swapped = mode.value === 'duel' && left.value === 'p2';
     left.closest('label')!.hidden = target.closest('label')!.hidden = mode.value !== 'duel';
@@ -156,10 +208,19 @@ async function boot() {
     }
   }
   updateLinks();
-  left.onchange = target.onchange = mode.onchange = skin2.onchange = difficulty.onchange = speed.onchange = devils.onchange = () => {
+  left.onchange = target.onchange = mode.onchange = skin2.onchange = difficulty.onchange = speed.onchange = devils.onchange = (event) => {
     mixer.play(564);
     const url = new URL(location.href);
+    const lastRoom = Number(savedSelection()['room-' + mode.value]);
+    const destination = event.target === mode && levels.has(lastRoom) ? lastRoom : number;
+    url.searchParams.set('room', String(destination));
+    url.searchParams.set('character', renderer.character);
     setRules(url);
+    remember(destination);
+    if (destination !== number) {
+      location.assign(url);
+      return;
+    }
     history.replaceState(null, '', url);
     updateLinks();
     if (!game.ticks) {
@@ -169,8 +230,6 @@ async function boot() {
     }
   };
   const choices = document.querySelector('#characters')!;
-  const portraitActor = new Actor(0, 0, 'player');
-  portraitActor.dir = 1;
   for (const character of characters) {
     const label = document.createElement('label');
     const radio = document.createElement('input');
@@ -183,11 +242,14 @@ async function boot() {
       renderer.character = character;
       const url = new URL(location.href);
       url.searchParams.set('character', character);
+      url.searchParams.set('room', String(number));
+      setRules(url);
+      remember(number);
       history.replaceState(null, '', url);
       updateLinks();
       draw();
     };
-    label.append(radio, renderer.portrait(character, portraitActor), character.toUpperCase());
+    label.append(radio, portrait(characters.indexOf(character)), captions[character]);
     choices.append(label);
   }
   let running = false,
@@ -221,6 +283,7 @@ async function boot() {
     button.textContent = action;
   }
   function start(reset = false) {
+    remember(number);
     if (reset || game.result) {
       mixer.stop();
       game = newGame();

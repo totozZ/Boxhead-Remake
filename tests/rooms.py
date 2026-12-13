@@ -13,7 +13,7 @@ with sync_playwright() as pw:
     for number in range(1, 19):
         links.nth(number - 1).click()
         expect(page.locator("nav a[aria-current]")).to_have_attribute(
-            "href", f"http://127.0.0.1:5174/?room={number}&character=Swat"
+            "href", f"http://127.0.0.1:5174/?room={number}&character=Bambo"
         )
         page.locator("button").click()
         page.wait_for_function("!document.querySelector('output').textContent.includes('0.0 s')")

@@ -157,6 +157,8 @@
       color: #ddd;
       font: bold 11px Arial, sans-serif;
     }
+    nav img { display: block; width: 100%; aspect-ratio: 350/182; margin-bottom: 4px; }
+    nav a { padding: 2px 2px 4px; }
     nav a[aria-current], nav a:hover, nav a:focus-visible {
       border-color: #ee392b;
       color: white;
@@ -176,7 +178,19 @@
       border-bottom: 3px solid #666;
     }
     #characters input { position: absolute; opacity: 0; }
-    #characters canvas { width: clamp(48px, 10vw, 64px); height: auto; }
+    .portrait {
+      width: clamp(48px, 10vw, 68px); aspect-ratio: 1;
+      background-size: 175% auto; background-position: 50% 31%;
+    }
+    #partner .portrait { width: 32px; }
+    @media (max-height: 680px) {
+      nav { width: min(480px, 95vw); }
+      #panel { gap: 5px; }
+      .portrait { width: 48px; }
+    }
+    @media (max-width: 620px), (max-height: 550px) {
+      nav img { height: 40px; object-fit: contain; }
+    }
     #panel #characters label:has(:checked) { background: #351713; border-color: #ee392b; }
     #characters label:focus-within { outline: 2px solid white; }
     .replay #characters, .replay nav, nav:empty { display: none; }

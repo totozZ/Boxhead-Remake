@@ -304,13 +304,6 @@ export class Renderer {
   }
   character: Character = 'Swat';
 
-  portrait(character: Character, actor: Actor) {
-    const preview = surface(64, 64);
-    preview.drawImage(this.sprite(actor, true, 1, undefined, character),
-      32, 24, 64, 64, 0, 0, 64, 64);
-    return preview.canvas;
-  }
-
   private sprite(
     actor: Actor,
     player: boolean,
