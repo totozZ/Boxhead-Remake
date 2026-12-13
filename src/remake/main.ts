@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { bindControls, keyName } from './controls';
 import { bindAudio, SoundMixer } from './audio';
 import { Game, difficulties, type PlayerState, type Slot, type GameOptions } from './core';
 import { characters, load, Renderer, upgrades } from './render';
@@ -11,7 +12,7 @@ const equalSpeed = document.querySelector<HTMLInputElement>('#equal-speed')!;
 const hp = document.querySelector('span')!;
 const secondHud = document.querySelector<HTMLElement>('#second')!;
 const controls = document.querySelector<HTMLElement>('#controls')!;
-const soloControls = controls.textContent;
+
 const left = document.querySelector<HTMLSelectElement>('#left')!;
 const target = document.querySelector<HTMLSelectElement>('#target')!;
 const mode = document.querySelector<HTMLSelectElement>('#mode')!;
@@ -225,6 +226,7 @@ async function boot() {
     updateLinks();
     if (!game.ticks) {
       game = newGame();
+      updateLegend();
       renderer.resetFloor(game.best);
       draw();
     }
@@ -256,6 +258,11 @@ async function boot() {
     fire = false,
     previous = 0,
     elapsed = 0;
+  const { bindings: [p1, p2], dialog } = bindControls(() => {
+    clear();
+    updateLegend();
+    draw();
+  });
   const keys = new Set<string>();
   const pressed = new Set<string>();
   let weapon: Slot | undefined;
@@ -287,6 +294,7 @@ async function boot() {
     if (reset || game.result) {
       mixer.stop();
       game = newGame();
+      updateLegend();
       renderer.resetFloor(game.best);
       draw();
     }
@@ -302,6 +310,9 @@ async function boot() {
   };
   window.onkeyup = (e) => keys.delete(e.code);
   window.onkeydown = (e) => {
+    if (dialog.open || e.defaultPrevented) return;
+    if (!running && e.target instanceof HTMLInputElement && e.target.type === 'button' &&
+        (e.code === 'Space' || e.code === 'Enter')) return;
     if (!running && e.target instanceof HTMLSelectElement &&
         !['KeyR', 'KeyP'].includes(e.code)) return;
     if (!running && e.target === devils && e.code === 'Space') return;
@@ -321,7 +332,7 @@ async function boot() {
       k === 'Space'
     )
       return;
-    if (k.startsWith('Arrow') || k === 'Space' || k === 'Slash')
+    if (k.startsWith('Arrow') || k === 'Space' || k === 'Slash' || (running && keyName(k)))
       e.preventDefault();
     if (e.repeat) return;
     if (k === 'KeyR') {
@@ -342,11 +353,14 @@ async function boot() {
     if (k === 'Digit1') weapon = 1;
     if (k === 'Digit2') weapon = 2;
     if (k === 'Digit3') weapon = 3;
-    if (k === 'Period') weapon = game.cycle(1);
-    if (k === 'Comma') weapon = game.cycle(-1);
-    if (game.partner && (k === 'KeyE' || k === 'KeyQ'))
-      weapon2 = game.cycle(k === 'KeyE' ? 1 : -1, game.partner);
-    if ((!game.partner && k === 'Space') || k === 'Slash') fire = true;
+    if (k === p1.next_weapon) weapon = game.cycle(1);
+    if (k === p1.prev_weapon) weapon = game.cycle(-1);
+    if (k === p2.next_weapon || k === p2.prev_weapon) {
+      const direction = k === p2.next_weapon ? 1 : -1;
+      if (game.partner) weapon2 = game.cycle(direction, game.partner);
+      else weapon = game.cycle(direction);
+    }
+    if ((!game.partner && k === p2.shoot) || k === p1.shoot) fire = true;
   };
   const down = (a: string, b: string) =>
     keys.has(a) || keys.has(b) || pressed.has(a) || pressed.has(b);
@@ -355,6 +369,13 @@ async function boot() {
       ? '复活 ' + Math.max(0, state.respawn / game.rate).toFixed(1) + 's' : '倒地';
     return state.weapon === 3 ? 'SHOTGUN ' + state.shells :
       state.weapon === 2 ? 'UZI ' + state.ammo : 'PISTOL ∞';
+  }
+  function updateLegend() {
+    const legend = (b: typeof p1) =>
+      [b.up, b.left, b.down, b.right].map(keyName).join('') + ' ' + keyName(b.shoot) +
+      ' 射击 ' + keyName(b.prev_weapon) + ' ' + keyName(b.next_weapon) + ' 切换';
+    controls.textContent = (game.partner ? 'P1 ' : '') + legend(p1) +
+      (game.partner ? '　P2 ' : '　或 ') + legend(p2) + (game.partner ? '' : '　1–3 选槽') + '　P 暂停 R 重开';
   }
   function draw() {
     renderer.draw(game);
@@ -366,9 +387,6 @@ async function boot() {
     document.body.classList.toggle('duel', !!game.target);
     document.body.classList.toggle('swapped', renderer.swapped);
     document.body.classList.toggle('coop', !!game.partner);
-    controls.textContent = game.partner
-      ? 'P1 方向键 / 射击 , . 切换　P2 WASD 空格射击 Q E 切换　P 暂停 R 重开'
-      : soloControls;
     if (game.partner) {
       secondHud.querySelector('span')!.style.width = game.partner.actor.hp / 2 + '%';
       document.querySelector('#gun2')!.textContent = 'P2 ' + readout(game.partner);
@@ -418,18 +436,18 @@ async function boot() {
           const coop = !!game.partner;
           const held = (code: string) => keys.has(code) || pressed.has(code);
           game.step({
-            x: coop ? +held('ArrowRight') - +held('ArrowLeft') : down('ArrowLeft', 'KeyA') ? -1 : +down('ArrowRight', 'KeyD'),
-            y: coop ? +held('ArrowDown') - +held('ArrowUp') : down('ArrowUp', 'KeyW') ? -1 : +down('ArrowDown', 'KeyS'),
+            x: coop ? +held(p1.right) - +held(p1.left) : down(p1.left, p2.left) ? -1 : +down(p1.right, p2.right),
+            y: coop ? +held(p1.down) - +held(p1.up) : down(p1.up, p2.up) ? -1 : +down(p1.down, p2.down),
             equalSpeed: equalSpeed.checked,
             spread: spread.checked,
             fire,
-            held: coop ? held('Slash') : down('Space', 'Slash'),
+            held: coop ? held(p1.shoot) : down(p2.shoot, p1.shoot),
             weapon,
           }, coop ? {
-            x: +held('KeyD') - +held('KeyA'),
-            y: +held('KeyS') - +held('KeyW'),
-            fire: pressed.has('Space'),
-            held: held('Space'),
+            x: +held(p2.right) - +held(p2.left),
+            y: +held(p2.down) - +held(p2.up),
+            fire: pressed.has(p2.shoot),
+            held: held(p2.shoot),
             weapon: weapon2,
             equalSpeed: equalSpeed.checked,
             spread: spread.checked,
@@ -461,6 +479,7 @@ async function boot() {
       }
     }
   }
+  updateLegend();
   draw();
   show('', game.ticks ? '继续回放后的游戏' : '开始游戏');
   requestAnimationFrame(frame);
