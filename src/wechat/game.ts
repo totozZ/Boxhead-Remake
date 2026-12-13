@@ -98,6 +98,7 @@ function rememberCharacter(character: Character) {
   try { wx.setStorageSync('character',character); } catch { /* Session only. */ }
 }
 let width = 0, height = 0, ratio = 1, left = 0, top = 0;
+let menuScale = 1, menuY = 0;
 let joystick = { x: 0, y: 0 };
 let previous = 0, elapsed = 0;
 const zones = new Map<string, { x: number; y: number; r: number; halfWidth?: number }>();
@@ -150,13 +151,14 @@ function draw() {
   c.fillRect(0,0,screen.width/ratio,screen.height/ratio);
   c.translate(left,top);
   const wide = width > height;
-  const size = Math.min(width * (wide ? .64 : 1), (height - (wide ? 64 : 235)) * 4/3);
+  const size = Math.min(width * (wide ? .64 : 1), Math.max(1,height - (wide ? 64 : 235)) * 4/3);
   const cx = width / 2, x = cx - size/2, y = 30, bottom = y + size*.75;
   c.drawImage(scene.canvas,x,y,size,size*.75);
   const me = game.team[net?.index ?? 0];
   text((net ? 'P' + (net.index+1) + '   ' : '') + 'HP ' + Math.ceil(me.actor.hp) + '     WAVE ' + game.wave + '     ' + game.score + '  ×' + game.multiplier,cx,13);
   text(['','PISTOL ∞','UZI ' + me.ammo,'SHOTGUN ' + me.shells][me.weapon], cx,bottom+18,16,'#ffc354');
   if (running) {
+    menuScale = 1;
     const radius = Math.min(62, width*.078 + (wide ? 0 : 27));
     const sy = wide ? height*.68 : Math.min(height-70, bottom + 166);
     const sx = wide ? width*.095 : width*.21;
@@ -166,18 +168,25 @@ function draw() {
     zone('cycle','切换',width-sx,sy-86,29);
     zone('pause','暂停',wide ? sx : cx,wide ? 30 : sy,24);
   } else {
-    const cy = y + size*.375;
+    // Keep the menu between the two HUD rows even on short, inset screens.
+    const cy = menuY = y + size*.375;
+    menuScale = Math.min(1, width/280, (cy-25)/115, (bottom+5-cy)/113);
+    c.translate(cx,cy);
+    c.scale(menuScale,menuScale);
+    c.translate(-cx,-cy);
+    const panelWidth = Math.max(274,size);
+    const panelX = cx-panelWidth/2;
     c.fillStyle = '#080808dc';
-    c.fillRect(x,cy-65,size,130);
+    c.fillRect(panelX,cy-65,panelWidth,130);
     if (game.ticks && meter.label) {
-      c.fillRect(x,cy-87,size,22);
-      text(meter.label,cx,cy-76,Math.min(12,size/29),'#8deaff');
+      c.fillRect(panelX,cy-87,panelWidth,22);
+      text(meter.label,cx,cy-76,Math.min(12,panelWidth/29),'#8deaff');
     }
     if (net) {
       text(heading,cx,cy-43,18);
       if (!game.ticks && code) {
         c.fillStyle = '#080808dc';
-        c.fillRect(x,cy-87,size,22);
+        c.fillRect(panelX,cy-87,panelWidth,22);
         text(names[room-1].toUpperCase()+' · '+game.difficulty.label+' · 第 '+game.wave+' 波',cx,cy-76,14,'#ffc354');
       }
       const parts = diagnostics.split(' · ');
@@ -192,7 +201,7 @@ function draw() {
         }
       } else if (parts.length > 6) {
         c.fillStyle = '#080808dc';
-        c.fillRect(x,cy+65,size,24);
+        c.fillRect(panelX,cy+65,panelWidth,24);
         text(parts.slice(1,3).concat(parts.slice(-3)).join('  '),cx,cy+77,11,'#8deaff');
       }
       text(detail,cx,cy-15,13);
@@ -225,7 +234,7 @@ function draw() {
       zone('lan','局域网',cx-90,cy-88,26,'#205268');
       if (lanHost) {
         c.fillStyle = '#080808dc';
-        c.fillRect(x,cy+65,size,26);
+        c.fillRect(panelX,cy+65,panelWidth,26);
         text('LAN '+lanHost,cx,cy+78,14,'#8deaff');
       }
       zone('host','建房',cx-84,cy+38,21);
@@ -366,8 +375,10 @@ function move(f: Finger) {
   if (pos) joystick = pos;
 }
 function begin(f: Finger) {
+  const px = width/2 + (f.clientX-left-width/2)/menuScale;
+  const py = menuY + (f.clientY-top-menuY)/menuScale;
   for (const [id,z] of zones) {
-    const dx = f.clientX-left-z.x, dy = f.clientY-top-z.y;
+    const dx = px-z.x, dy = py-z.y;
     if (z.halfWidth ? Math.abs(dx)>z.halfWidth || Math.abs(dy)>z.r : Math.hypot(dx,dy)>z.r) continue;
     if (id === 'stick' || id === 'shoot' || id === 'cycle') {
       touch.begin(f.identifier,id);

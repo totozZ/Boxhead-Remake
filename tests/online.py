@@ -71,9 +71,9 @@ with sync_playwright() as pw:
     expect(b.locator("button")).to_have_text("准备继续")
     expect(b.locator("#my-character")).to_be_disabled()
     a.evaluate("peer.send(JSON.stringify({type:'character',character:'Swat'}))")
-    for w,h in [(844,390),(390,844)]:
+    for w,h in [(844,390),(568,320),(320,568),(390,844)]:
         b.set_viewport_size({"width":w,"height":h})
-        for selector in ["#frameinfo","#netinfo","button"]:
+        for selector in ["#frameinfo","#netinfo","#invite","#my-character","button"]:
             expect(b.locator(selector)).to_be_in_viewport(ratio=1)
         b.screenshot(path=f".local/online-stats-{w}.png")
     assert a.locator("canvas").first.evaluate("c=>c.toDataURL()") == b.locator("canvas").first.evaluate("c=>c.toDataURL()")

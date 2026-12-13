@@ -7,11 +7,18 @@ base = os.getenv("REMAKE_URL", "http://127.0.0.1:5174/")
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
     for orientation,w,h in [('portrait',390,844), ('landscape',844,390)]:
+        compact = '--compact' in sys.argv
+        if compact:
+            w,h = (320,568) if orientation=='portrait' else (568,320)
         root = Path('.local/wechat-'+orientation)
         assert json.loads((root/'game.json').read_text())['deviceOrientation'] == orientation
         js = (root/'game.js').read_text(encoding='utf8')
         assert all(x not in js for x in ['document.', 'DOMMatrix', 'fetch(', 'new Audio('])
         page = browser.new_page(viewport={"width":w,"height":h})
+        if compact:
+            page.add_init_script("""window.insets = innerWidth>innerHeight ?
+              {left:32,right:innerWidth-32,top:0,bottom:innerHeight-20} :
+              {left:0,right:innerWidth,top:20,bottom:innerHeight-18}""")
         errors = []
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.on('console',lambda msg:errors.append(msg.text) if msg.type=='error' else None)
@@ -70,11 +77,21 @@ with sync_playwright() as pw:
               if (!document.querySelector('canvas')) {
                 document.body.append(canvas);
                 const c=canvas.getContext('2d'), fill=c.fillText.bind(c);
-                c.fillText=(s,x,y)=>{labels[s]=[x,y+44];fill(s,x,y)};
+                c.fillText=(s,x,y)=>{
+                  const transform=c.getTransform(), ratio=canvas.width/innerWidth;
+                  const px=(x*transform.a+transform.e)/ratio, py=(y*transform.d+transform.f)/ratio;
+                  labels[s]=[px,py];
+                  if(window.insets) {
+                    const half=c.measureText(s).width*transform.a/(2*ratio);
+                    if(px-half<insets.left || px+half>insets.right || py<insets.top+44 || py>insets.bottom)
+                      throw Error('Outside safe area: '+s);
+                  }
+                  fill(s,x,y)
+                };
               } else if (!window.sceneCanvas) window.sceneCanvas=canvas;
               return canvas;
             },
-            getWindowInfo:()=>({windowWidth:innerWidth,windowHeight:innerHeight,pixelRatio:1}),
+            getWindowInfo:()=>({windowWidth:innerWidth,windowHeight:innerHeight,pixelRatio:window.insets?2:1,safeArea:window.insets}),
             getFileSystemManager:()=>({readFileSync:()=>buf}),
             createImage:()=>new Image(),
             createInnerAudioContext:()=>({play(){plays.push(this.src)}, stop(){}}),
@@ -90,6 +107,10 @@ with sync_playwright() as pw:
         page.evaluate(shim)
         page.add_script_tag(content=js)
         page.wait_for_function('!!cb.TouchStart',timeout=5000)
+        if compact:
+            assert page.evaluate("!!window.insets && document.querySelector('canvas').width===innerWidth*2")
+            page.evaluate("document.querySelector('canvas').style.width='100vw'")
+            page.screenshot(path=f'.local/wx-small-{orientation}.png')
         assert page.evaluate("!saved.returnSeat && !window.peer && !('回房' in labels)")
         page.evaluate("tap('局域网')")
         assert page.evaluate("udpClosed && probe.address==='255.255.255.255' && probe.port===4175")

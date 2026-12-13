@@ -12,9 +12,24 @@ with sync_playwright() as pw:
     def point(selector, ident, offset=0):
         box = page.locator(selector).bounding_box()
         return dict(id=ident, x=box["x"]+box["width"]/2+offset, y=box["y"]+box["height"]/2)
-    for w,h in [(390,844),(844,390)]:
+    for w,h in [(390,844),(844,390),(320,568),(568,320),(375,812),(812,375)]:
         page.set_viewport_size({"width":w,"height":h})
-        page.goto(os.getenv("REMAKE_URL", "http://127.0.0.1:5174/")+"?room=18&difficulty=1")
+        base = os.getenv("REMAKE_URL", "http://127.0.0.1:5174/")
+        page.goto(base+"?mode=coop&room=18")
+        left,top,right,bottom = {375:(0,44,0,34),812:(44,0,44,21)}.get(w,(0,0,0,0))
+        safe = f":root{{--left:{left}px;--top:{top}px;--right:{right}px;--bottom:{bottom}px}}"
+        page.add_style_tag(content=safe)
+        nav = page.locator("nav")
+        expect(nav.locator("a")).to_have_count(18)
+        expect(nav.locator("a[aria-current]")).to_be_in_viewport(ratio=.99)
+        expect(page.locator("#host")).to_be_in_viewport(ratio=1)
+        expect(page.locator("button")).to_be_in_viewport(ratio=1)
+        assert page.locator("#panel").evaluate("e=>e.scrollWidth===e.clientWidth")
+        page.screenshot(path=f".local/maps-{w}.png")
+        nav.locator("a").first.tap()
+        expect(page.locator("nav a[aria-current]")).to_contain_text("1 BOXY")
+        page.goto(base+"?room=18&difficulty=1")
+        page.add_style_tag(content=safe)
         page.locator("button").tap()
         page.screenshot(path=f".local/touch-{w}.png")
         canvas = page.locator("canvas").first.bounding_box()
@@ -22,6 +37,12 @@ with sync_playwright() as pw:
         footer = page.locator("footer").bounding_box()
         assert footer["y"] + footer["height"] <= h
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        for selector in ['canvas','#stick','#shoot','#cycle','#pause-touch']:
+            box = page.locator(selector).first.bounding_box()
+            assert box['x']>=left and box['y']>=top and box['x']+box['width']<=w-right+.1 and box['y']+box['height']<=h-bottom+.1, (selector,w,box)
+            if selector!='canvas':
+                assert (box['y'] >= canvas['y']+canvas['height'] or
+                        box['x']+box['width'] <= canvas['x'] or box['x'] >= canvas['x']+canvas['width']), (selector,w,box)
         page.locator("#cycle").tap()
         gun = page.locator("#gun")
         expect(gun).to_have_text("UZI 100")

@@ -202,6 +202,13 @@ async function boot() {
     if (id === number) link.setAttribute('aria-current', 'page');
     nav.append(link);
   }
+  const currentMap = nav.querySelector<HTMLElement>('a[aria-current]')!;
+  new ResizeObserver(() => {
+    if (nav.clientWidth && nav.scrollWidth > nav.clientWidth) {
+      const map = currentMap.getBoundingClientRect();
+      nav.scrollLeft += map.left - nav.getBoundingClientRect().left + (map.width-nav.clientWidth)/2;
+    }
+  }).observe(nav);
   const newGame = () =>
     new Game(assets.room, 12, crypto.getRandomValues(new Uint32Array(1))[0], settings());
   let game = newGame();
@@ -349,6 +356,7 @@ async function boot() {
     rules.hidden = !!game.ticks && !game.result;
     network.hidden = online || mode.value !== 'coop' || rules.hidden;
     panel.hidden = false;
+    panel.scrollTop = 0;
     title.textContent = label;
     summary.textContent = label && (game.ticks || game.target)
       ? game.target ? 'P1  ' + game.duelScore + '  P2' : '得分 ' + game.score + '　最高 ×' + game.best + '　击杀 ' + game.kills +
