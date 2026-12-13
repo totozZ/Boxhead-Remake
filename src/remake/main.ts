@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { connectRoom, roomURL } from './online';
+import { FrameMeter } from './frame-meter';
 import { applySnapshot } from './snapshot';
 import { bindTouch } from './browser-touch';
 import { bindControls, keyName } from './controls';
@@ -82,6 +83,16 @@ async function boot() {
     document.body.classList.add('online');
   }
   let net: ReturnType<typeof connectRoom> | undefined;
+  const meter = new FrameMeter();
+  const frameInfo = document.querySelector<HTMLElement>('#frameinfo')!;
+  function resetMeter() {
+    meter.reset(game.ticks);
+    frameInfo.textContent = '';
+  }
+  function drawScene() {
+    meter.draw(game.ticks, draw);
+    if (frameInfo.textContent !== meter.label) frameInfo.textContent = meter.label;
+  }
   const network = document.querySelector<HTMLElement>('#network')!;
   const code = document.querySelector<HTMLInputElement>('#code')!;
   function join() {
@@ -357,6 +368,7 @@ async function boot() {
       draw();
     }
     mixer.play(564);
+    resetMeter();
     previous = performance.now();
     elapsed = 0;
     running = true;
@@ -512,7 +524,7 @@ async function boot() {
             weapon,
           };
           if (net) net.input(input);
-          else game.step(input, coop ? {
+          else meter.update(() => game.step(input, coop ? {
             x: +held(p2.right) - +held(p2.left),
             y: +held(p2.down) - +held(p2.up),
             fire: pressed.has(p2.shoot),
@@ -520,7 +532,7 @@ async function boot() {
             weapon: weapon2,
             equalSpeed: equalSpeed.checked,
             spread: spread.checked,
-          } : undefined);
+          } : undefined));
           if (!net) renderer.stamp(game);
           weapon = weapon2 = undefined;
           pressed.clear();
@@ -528,7 +540,7 @@ async function boot() {
           fire = false;
           if (!net) for (const id of game.sounds) mixer.play(id);
         }
-        if (!net) draw();
+        if (!net) drawScene();
         if (ending >= 16) show(game.result, '重新开始');
       }
     }
@@ -566,6 +578,7 @@ async function boot() {
           renderer.resetFloor(game.best);
         }
         if (document.hidden) { net?.pause(); return; }
+        resetMeter();
         running = true;
         panel.hidden = true;
         elapsed = 0;
@@ -574,7 +587,8 @@ async function boot() {
       state(state) {
         applySnapshot(game, state);
         renderer.stamp(game);
-        draw();
+        if (running && !document.hidden) drawScene();
+        else draw();
         for (const id of game.sounds) mixer.play(id);
       },
     });

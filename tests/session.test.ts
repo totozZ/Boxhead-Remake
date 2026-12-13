@@ -9,6 +9,7 @@ function setup(resumeKey = '') {
   const sockets: RoomSocket[] = [];
   const sent: string[] = [];
   const state = vi.fn();
+  const stats = vi.fn();
   const client = session(resumeKey ? '010123456' : '010', () => {
     const socket: RoomSocket = {
       readyState: 1, bufferedAmount: 0, send: data => sent.push(data),
@@ -16,14 +17,31 @@ function setup(resumeKey = '') {
     };
     sockets.push(socket);
     return socket;
-  }, { state, lobby: vi.fn(), start: vi.fn(), end: vi.fn(), seat: vi.fn(), stats: vi.fn() }, resumeKey);
+  }, { state, lobby: vi.fn(), start: vi.fn(), end: vi.fn(), seat: vi.fn(), stats }, resumeKey);
   const socket = sockets[0];
   const message = (value: object) => socket.onmessage!({data: JSON.stringify(value)});
   if (resumeKey) socket.onopen!();
   message({type:'seat',key:'resume',code:'010123456',index:0});
   if (!resumeKey) message({type:'start',epoch:1,ticks:0});
-  return { socket, sockets, client, message, sent, state };
+  return { socket, sockets, client, message, sent, state, stats };
 }
+
+it('samples snapshot rate from start and holds the last full window during pause', () => {
+  const {client,message,stats} = setup();
+  const lobby = {type:'lobby',seats:['waiting','waiting']};
+  message(lobby);
+  vi.advanceTimersByTime(850);
+  message({type:'start',epoch:2,ticks:0});
+  for (let frame=1; frame<=25; frame++) {
+    vi.advanceTimersByTime(40);
+    message({type:'state',epoch:2,frame,state:{ticks:frame,enemies:[]}});
+  }
+  expect(stats).toHaveBeenLastCalledWith(expect.stringContaining('快照 25/25 Hz'));
+  message(lobby);
+  vi.advanceTimersByTime(1600);
+  expect(stats).toHaveBeenLastCalledWith(expect.stringContaining('快照 25/25 Hz'));
+  client.leave();
+});
 
 it('hydrates a paused round once even before the first tick of a resumed epoch', () => {
   const {message,client,socket,sockets,state,sent} = setup('resume');

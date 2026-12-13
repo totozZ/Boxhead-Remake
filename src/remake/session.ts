@@ -29,6 +29,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
   let previous: Input | undefined, lastSent = 0, pending: Input | undefined;
   let active = false, queuedAt = 0;
   let lastMessage = Date.now(), measured = lastMessage;
+  let snapshotRate = 0;
   function input(value: Input) {
     if (!active || socket.readyState !== 1) return;
     const now = Date.now();
@@ -105,6 +106,8 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
           offline || ready ? '' : m.finished ? '再来一局' : m.ticks ? '准备继续' : '准备');
       } else if (m.type === 'start') {
         active = true;
+        measured = Date.now();
+        snapshotRate = frames = sent = received = 0;
         epoch = m.epoch;
         frame = seq = delay = 0;
         previous = pending = undefined;
@@ -117,6 +120,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         entities = m.state.enemies.length + 2;
         last = m.state.ticks;
         hooks.state(m.state);
+        if (lastMessage - measured >= 1000) report(lastMessage);
       } else if (m.type === 'pong') {
         ping = Math.max(0, Date.now() - m.time);
         stale = m.stale;
@@ -140,16 +144,20 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       setTimeout(open, 1000);
     };
   }
-  const timer = setInterval(() => {
-    const now = Date.now();
-    if (socket.readyState <= 1 && now - lastMessage > 7000) socket.close();
+  function report(now: number) {
     const seconds = Math.max(0.001, (now - measured) / 1000);
     measured = now;
-    send({ type: 'ping', time: Date.now() });
-    hooks.stats('P' + (index + 1) + ' · ' + ping + 'ms · ' + Math.round(frames/seconds) + '/25 Hz · 帧 ' + last +
+    if (active) snapshotRate = Math.round(frames / seconds);
+    hooks.stats('P' + (index + 1) + ' · ' + ping + 'ms · 快照 ' + snapshotRate + '/25 Hz · 帧 ' + last +
       ' · ' + entities + ' 实体 · ↑' + (sent/1024/seconds).toFixed(1) + ' ↓' + (received/1024/seconds).toFixed(1) + ' KB/s' +
       ' · 估延 ' + delay + ' 帧 · 缺帧 ' + gaps + ' · 旧输入 ' + stale + ' · 重连 ' + reconnects);
     sent = received = frames = 0;
+  }
+  const timer = setInterval(() => {
+    const now = Date.now();
+    if (socket.readyState <= 1 && now - lastMessage > 7000) socket.close();
+    send({ type: 'ping', time: now });
+    if (!active || now - measured >= 1500) report(now);
   }, 1000);
 
   open();

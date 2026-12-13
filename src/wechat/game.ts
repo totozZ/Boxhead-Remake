@@ -1,5 +1,6 @@
 import { gunzipSync, strFromU8 } from 'fflate';
 import { session } from '../remake/session';
+import { FrameMeter } from '../remake/frame-meter';
 import { applySnapshot } from '../remake/snapshot';
 import { findHost } from './discovery';
 import { privateIPv4, roomPort } from '../remake/lan';
@@ -83,6 +84,7 @@ function surface(w: number, h: number) {
 }
 const scene = surface(640, 480);
 const touch = new TouchInput();
+const meter = new FrameMeter();
 const sounds = new Map<number, Sound>();
 const images: Record<string, HTMLImageElement> = {};
 let pack: Pack, game: Game, renderer: Renderer;
@@ -159,10 +161,18 @@ function draw() {
     const cy = y + size*.375;
     c.fillStyle = '#080808dc';
     c.fillRect(x,cy-65,size,130);
+    if (game.ticks && meter.label) {
+      c.fillRect(x,cy-87,size,22);
+      text(meter.label,cx,cy-76,Math.min(12,size/29),'#8deaff');
+    }
     if (net) {
       text(heading,cx,cy-43,18);
       const parts = diagnostics.split(' · ');
-      if (parts.length > 6) text(parts.slice(1,3).concat(parts.slice(-3)).join('  '),cx,cy+80,11,'#8deaff');
+      if (parts.length > 6) {
+        c.fillStyle = '#080808dc';
+        c.fillRect(x,cy+65,size,24);
+        text(parts.slice(1,3).concat(parts.slice(-3)).join('  '),cx,cy+77,11,'#8deaff');
+      }
       text(detail,cx,cy-15,13);
       zone('leave','退出',cx-88,cy+29,24);
       if (action) zone('ready',action,cx,cy+29,33,'#bd281e');
@@ -212,9 +222,14 @@ function select(id: number, online = false, difficulty = 0) {
   const base = pack.rooms[11];
   const map = { ...pack.rooms[room-1], origins: base.origins, devilHands: base.devilHands };
   game = new Game(map, Math.floor(Math.random()*2147483647), undefined, { coop: online, difficulty });
+  meter.reset(0);
   renderer = new Renderer(scene,{ room: map, images, xsi: pack.xsi },game.best,surface);
   renderer.draw(game);
   if (!online) try { wx.setStorageSync('room',room); } catch { /* Session only. */ }
+  draw();
+}
+function drawScene() {
+  renderer.draw(game);
   draw();
 }
 function playSounds() {
@@ -254,6 +269,7 @@ function connect(value: string, resumeKey = '') {
       if (reset) select(id,true,difficulty);
       if (!visible) { net?.pause(); return; }
       clear();
+      meter.reset(game.ticks);
       previous = Date.now();
       elapsed = 0;
       running = true;
@@ -263,8 +279,8 @@ function connect(value: string, resumeKey = '') {
       applySnapshot(game,state);
       if (!visible) return;
       renderer.stamp(game);
-      renderer.draw(game);
-      draw();
+      if (running) meter.draw(game.ticks,drawScene);
+      else drawScene();
       playSounds();
     },
   }, resumeKey);
@@ -280,13 +296,12 @@ function frame() {
         const input = touch.sample();
         const command = { ...input, weapon: input.cycle ? game.cycle(1,game.team[net?.index ?? 0]) : undefined };
         if (net) { net.input(command); continue; }
-        game.step(command);
+        meter.update(() => game.step(command));
         renderer.stamp(game);
         playSounds();
         if (game.result) pause();
       }
-      if (!net) renderer.draw(game);
-      draw();
+      if (!net) meter.draw(game.ticks,drawScene);
     }
   }
   previous = now;
@@ -347,6 +362,7 @@ function begin(f: Finger) {
       try { wx.setStorageSync('mute', Number(muted)); } catch { /* Session only. */ }
     } else {
       if (game.result || id === 'reset') select(room);
+      meter.reset(game.ticks);
       elapsed = 0;
       previous = Date.now();
       running = true;

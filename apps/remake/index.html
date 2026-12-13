@@ -315,8 +315,30 @@
     #network #code { width: 115px; }
     .online #panel nav, .online #characters, .online #rules, .online #panel .options { display: none; }
     .online #summary { font-size: 15px; }
-    #netinfo { color: #76dbff; font: 12px monospace; }
-    #netinfo:empty { display: none; }
+    #netinfo, #frameinfo { color: #76dbff; font: 12px/1.5 monospace; text-align: center; text-wrap: balance; }
+    #netinfo:empty, #frameinfo:empty { display: none; }
+    @media (any-pointer: coarse) {
+      main:has(#panel[hidden]) :is(#netinfo,#frameinfo) { display: none; }
+      @media (orientation: landscape) and (max-height: 540px) {
+        main:has(#panel:not([hidden])) {
+          width: 96vw;
+          display: grid;
+          grid-template-columns: min(55vw, 125dvh) minmax(0, 1fr);
+          align-items: center;
+          column-gap: 2vw;
+          row-gap: 3px;
+        }
+        section { grid-area: 1 / 1 / 8 / 2; }
+        main > :not(section) { grid-column: 2; }
+        header { gap: 5px; }
+        h1 { font-size: 20px; }
+        #controls { display: none; }
+        footer { margin: 0; }
+        #combo { font-size: 15px; }
+        aside { padding: 5px; }
+        #network, #rules { max-width: 52vw; }
+      }
+    }
     #online-link { position: absolute; bottom: 4%; left: 4%; color: #7e1813; font: bold 2.7cqw Arial; }
     #home:has(details[open]) #online-link { display: none; }
   </style>
@@ -396,6 +418,7 @@
       ><b id="gun">PISTOL ∞</b><b id="second" hidden><i><span></span></i> <b id="gun2"></b></b><b id="next"></b><b id="kills">0 / 10</b>
     </aside>
     <div id="netinfo"></div>
+    <div id="frameinfo"></div>
     <footer>
       <div id="controls">方向键 / WASD 移动　空格 / 斜杠 射击　1–3 或 , . 切换　P 暂停　R 重开</div><output
       ></output>

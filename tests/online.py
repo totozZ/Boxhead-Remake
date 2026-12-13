@@ -57,9 +57,16 @@ with sync_playwright() as pw:
     for p in [a,b]:
         expect(p.locator("#gun")).to_have_text("P1 SHOTGUN 19")
         expect(p.locator("#gun2")).to_have_text("P2 UZI 99")
+    expect(b.locator("#frameinfo")).to_contain_text(" FPS")
+    expect(b.locator("#frameinfo")).to_be_hidden()
     b.locator("#pause-touch").tap()
     expect(a.locator("button")).to_have_text("准备继续")
     expect(b.locator("button")).to_have_text("准备继续")
+    for w,h in [(844,390),(390,844)]:
+        b.set_viewport_size({"width":w,"height":h})
+        for selector in ["#frameinfo","#netinfo","button"]:
+            expect(b.locator(selector)).to_be_in_viewport(ratio=1)
+        b.screenshot(path=f".local/online-stats-{w}.png")
     assert a.locator("canvas").first.evaluate("c=>c.toDataURL()") == b.locator("canvas").first.evaluate("c=>c.toDataURL()")
     def restored(page, seat):
         page.reload()
