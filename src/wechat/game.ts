@@ -220,6 +220,7 @@ function draw() {
       text(detail,cx,cy-15,13);
       zone('leave','退出',cx-88,cy+29,24);
       if (action) zone('ready',action,cx,cy+29,33,'#bd281e');
+      if (net.ended) zone('join',invitation ? '受邀' : '换房',cx+88,cy+29,24,'#205268');
       if (code) zone('share','邀请',cx+88,cy+29,24);
       c.restore();
       return;
@@ -299,7 +300,9 @@ function playSounds() {
   }
 }
 function connect(value: string, resumeKey = '') {
+  if (net?.ended) net = undefined;
   if (net) return;
+  invalidInvite = false;
   pause();
   diagnostics = '';
   heading = '正在连接';
@@ -332,10 +335,7 @@ function connect(value: string, resumeKey = '') {
         saveSeat({...returning, saved: Date.now()});
     },
     end() { code = ''; saveSeat(); },
-    rehost(settings) {
-      net = undefined;
-      connect(settings);
-    },
+    rehost: settings => connect(settings),
     lobby(label, message, button) {
       pause();
       if (!button || button === '重试') canChoose = false;
@@ -524,7 +524,7 @@ async function boot() {
   }));
   wx.onTouchCancel(clear);
   wx.onKeyboardConfirm?.(({value}) => {
-    if (running || net) return;
+    if (running || (net && !net.ended)) return;
     if (lanMenu && enteringIP) {
       enteringIP = false;
       candidate = privateIPv4(value.trim()) ? value.trim() : '';
@@ -534,12 +534,15 @@ async function boot() {
       const target = inviteCode(value);
       invalidInvite = !target;
       if (target) connect(target);
-      else draw();
+      else {
+        if (net?.ended) detail = '房号无效，请输入 9 位房号或邀请链接';
+        draw();
+      }
     }
   });
   function receive(options?: Launch) {
     const value = options?.query?.room ?? '';
-    if (!net && valid(value)) invitation = value;
+    if ((!net || net.ended) && valid(value)) invitation = value;
   }
   receive(wx.getLaunchOptionsSync?.());
   draw();

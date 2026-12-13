@@ -99,7 +99,10 @@ async function boot() {
   const code = document.querySelector<HTMLInputElement>('#code')!;
   function join() {
     const target = inviteCode(code.value);
-    if (target) location.assign(roomURL(target));
+    if (target) {
+      if (net?.ended) location.replace(roomURL(target));
+      else location.assign(roomURL(target));
+    }
     else { code.setCustomValidity('请输入 9 位房间号或粘贴邀请链接'); code.reportValidity(); }
   }
   code.oninput = () => {
@@ -616,6 +619,11 @@ async function boot() {
       lobby(label, message, action) {
         if (!label.startsWith('房间 ') && !label.startsWith('GAME OVER')) roster.hidden = true;
         show(label, action);
+        if (net?.ended) {
+          network.hidden = false;
+          document.querySelector<HTMLAnchorElement>('#host')!.hidden = true;
+          document.querySelector<HTMLInputElement>('#join')!.value = '换房';
+        }
         summary.textContent = message;
         button.hidden = !action;
       },

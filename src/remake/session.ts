@@ -240,6 +240,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
   open();
   return {
     get index() { return index; },
+    get ended() { return stopped; },
     network(connected: boolean) {
       if (stopped || retryable) return;
       if (!connected) {
