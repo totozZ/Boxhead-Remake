@@ -210,3 +210,29 @@ for (const [id, count, death, barrels = 0, walls = 0] of [
   assert.equal(run.enemies.length, 10);
   console.log('Room', id, 'reachable cells', seen.size, 'defeat', death);
 }
+
+// Shared-screen co-op uses the same rooms but an independent second spawn.
+let revivals = 0;
+for (let id = 1; id <= 18; id++) {
+  const map = id === 12 ? room : JSON.parse(readFileSync(
+    new URL('../.local/web/remake-assets/room-' + id + '.json', import.meta.url), 'utf8',
+  ));
+  const game = new Game({ ...map, devilHands: room.devilHands, origins: room.origins },
+    12, 0, { coop: true });
+  const other = game.partner.actor;
+  const dx = Math.abs(other.x - game.player.x), dy = Math.abs(other.y - game.player.y);
+  assert.ok(dx <= 19 && dy <= 13 && dx * dx + dy * dy >= 4);
+  while (!game.result && game.ticks < 4000) {
+    const fallen = game.team.map(({ actor }) => !actor.hp);
+    game.step(idle, idle);
+    for (const [i, { actor }] of game.team.entries()) {
+      if (fallen[i] && actor.hp) revivals++;
+      assert.ok(Number.isFinite(actor.x + actor.y + actor.hp));
+    }
+  }
+  assert.equal(game.kills, 0);
+  if (game.result) assert.ok(game.team.every(({ actor }) => !actor.hp));
+  if (id === 1) assert.equal(game.ticks, 633);
+}
+assert.ok(revivals > 0);
+console.log('18 co-op rooms: valid spawns, revivals', revivals);

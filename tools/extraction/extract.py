@@ -103,7 +103,7 @@ levels = {
 
 
 def scene(number, symbol, count):
-    room = dict(walls=[], starts=[], barrels=[], floor=[], blocks=[], spawn=[], devilSpawn=[], solids=[], pickups=[],
+    room = dict(partners=[], walls=[], starts=[], barrels=[], floor=[], blocks=[], spawn=[], devilSpawn=[], solids=[], pickups=[],
                 number=number, pickupOrigin=rect(shape, outer_matrix)[:2])
     for key, matrix in placements(symbol):
         x, y = matrix[4:]
@@ -131,6 +131,7 @@ def scene(number, symbol, count):
             room["size"] = [round(v/32) for v in rect("97",matrix)[2:]]
         else:
             assert key == "96", (symbol, key)
+            room["partners"].append([int(x//32)+.5, int(y//32)+.5])
     # Tight 2's floor and south entrances extend one row past marker 98.
     if number == 13:
         assert room["size"] == [38, 34] and max(y for x, y in room["spawn"]) == 34

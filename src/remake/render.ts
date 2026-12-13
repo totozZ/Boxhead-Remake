@@ -244,7 +244,12 @@ export const upgrades = [
 
 export class Renderer {
   private effects = new ScoreEffects();
-  private camera(p: Actor) {
+  partnerCharacter: Character = 'Bond';
+  private camera(game: Game) {
+    const first = game.player, second = game.partner?.actor;
+    const p = !second || !second.hp ? first : !first.hp ? second : {
+      x: (first.x + second.x) / 2, y: (first.y + second.y) / 2,
+    };
     const x = Math.max(
       32,
       Math.min(this.floor.canvas.width - 672, Math.round(p.x * 32) - 320),
@@ -280,7 +285,7 @@ export class Renderer {
     }
   }
   stamp(game: Game) {
-    this.effects.step(game, this.camera(game.player));
+    this.effects.step(game, this.camera(game));
     const f = this.floor;
     for (const [x, y] of game.rubble)
       f.drawImage(this.assets.images[614], x * 32 - 61, y * 32 - 61);
@@ -407,26 +412,30 @@ export class Renderer {
     return c.canvas;
   }
   draw(game: Game) {
-    const { player: p, enemies, shot } = game,
+    const { enemies } = game,
       { images, room } = this.assets;
     const c = this.c;
-    const { x, y } = this.camera(p);
+    const { x, y } = this.camera(game);
     c.save();
     c.translate(-x, -y);
     c.drawImage(this.floor.canvas, 0, 0);
     // Draw obstacle bases above the stained floor, keeping wall faces clean.
     for (const [bx, by, [id, ox, oy]] of room.blocks)
       c.drawImage(images[id], Math.round(bx + ox), Math.round(by + oy));
-    const layers = [...enemies, p].map((a) => ({
+    const layers = [...enemies, ...game.team.map((state) => state.actor)].map((a) => ({
       depth: a.hp <= 0 ? -1 : a.y * 32,
       draw: () => {
-        if (a !== p) c.globalAlpha = a.opacity(game.rate);
+        const state = a.kind === 'player' ? game.team.find((s) => s.actor === a) : undefined;
+        if (!state) c.globalAlpha = a.opacity(game.rate);
+        else if (a.action === 'Dead') c.globalAlpha = Math.max(0, Math.min(1, (state.respawn - 26) / game.rate));
+        else if (state.shield % 2) c.globalAlpha = 0.5;
         c.drawImage(
           this.sprite(
             a,
-            a === p,
-            game.weapon,
-            a === p && !shot ? game.playerHit : undefined,
+            !!state,
+            state?.weapon ?? 1,
+            state && !state.shot ? a.impact : undefined,
+            state && state === game.partner ? this.partnerCharacter : this.character,
           ),
           Math.round(a.x * 32) - 64,
           Math.round(a.y * 32) - 80,
@@ -497,7 +506,23 @@ export class Renderer {
           c.drawImage(images[id], Math.round(bx + ox), Math.round(by + oy)),
       });
     for (const l of layers.sort((a, b) => a.depth - b.depth)) l.draw();
-    if (shot) {
+    if (game.partner) {
+      c.save();
+      c.font = 'bold 12px Arial';
+      c.textAlign = 'center';
+      c.lineWidth = 3;
+      c.strokeStyle = '#111';
+      for (const [i, { actor }] of game.team.entries()) {
+        if (!actor.hp) continue;
+        const px = Math.round(actor.x * 32), py = Math.max(y + 14, Math.round(actor.y * 32) - 49);
+        c.fillStyle = i ? '#59e6ff' : '#ffbe44';
+        c.strokeText('P' + (i + 1), px, py);
+        c.fillText('P' + (i + 1), px, py);
+      }
+      c.restore();
+    }
+    for (const { shot } of game.team) {
+      if (!shot) continue;
       const a = (shot.dir * Math.PI) / 4;
       const { xsi } = this.assets;
       const [sx, sy] = flashPosition(xsi.clips, shot);

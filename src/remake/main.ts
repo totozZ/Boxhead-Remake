@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { bindAudio, SoundMixer } from './audio';
-import { Actor, Game, difficulties, type Slot, type GameOptions } from './core';
+import { Actor, Game, difficulties, type PlayerState, type Slot, type GameOptions } from './core';
 import { characters, load, Renderer, upgrades } from './render';
 
 const panel = document.querySelector<HTMLElement>('#panel')!;
@@ -9,6 +9,12 @@ const button = document.querySelector('button')!;
 const spread = document.querySelector<HTMLInputElement>('#spread')!;
 const equalSpeed = document.querySelector<HTMLInputElement>('#equal-speed')!;
 const hp = document.querySelector('span')!;
+const secondHud = document.querySelector<HTMLElement>('#second')!;
+const controls = document.querySelector<HTMLElement>('#controls')!;
+const soloControls = controls.textContent;
+const mode = document.querySelector<HTMLSelectElement>('#mode')!;
+const skin2 = document.querySelector<HTMLSelectElement>('#skin2')!;
+const partnerChoice = document.querySelector<HTMLElement>('#partner')!;
 const summary = document.querySelector('#summary')!;
 const timer = document.querySelector<HTMLElement>('#timer')!;
 const score = document.querySelector('#score')!;
@@ -53,8 +59,10 @@ async function boot() {
   difficulties.forEach(({ label, wave }, index) => {
     difficulty.add(new Option(label + ' · 第 ' + wave + ' 波', String(index)));
   });
+  for (const name of characters) skin2.add(new Option(name.toUpperCase(), name));
+  skin2.value = 'Bond';
   if (!replay) {
-    for (const select of [difficulty, speed]) {
+    for (const select of [difficulty, speed, mode, skin2]) {
       const value = params.get(select.id);
       if (value && Array.from(select.options).some((o) => o.value === value))
         select.value = value;
@@ -63,6 +71,7 @@ async function boot() {
   }
   function settings(): GameOptions {
     return {
+      coop: mode.value === 'coop',
       difficulty: difficulty.selectedIndex,
       speed: speed.value === '2' ? 2 : speed.value === '0.5' ? 0.5 : 1,
       devils: devils.checked,
@@ -73,10 +82,18 @@ async function boot() {
       if (select.value === (select === speed ? '1' : '0')) url.searchParams.delete(select.id);
       else url.searchParams.set(select.id, select.value);
     }
+    if (mode.value === 'coop') {
+      url.searchParams.set('mode', 'coop');
+      url.searchParams.set('skin2', skin2.value);
+    } else {
+      url.searchParams.delete('mode');
+      url.searchParams.delete('skin2');
+    }
     if (devils.checked) url.searchParams.delete('devils');
     else url.searchParams.set('devils', '0');
   }
   const assets = await load(number);
+  if (!assets.room.partners?.length) throw Error('Re-extract player starts');
   const mixer = new SoundMixer(assets.audio, () => {
     status.title = '音频播放被阻止';
   });
@@ -98,6 +115,8 @@ async function boot() {
   const selected = new URLSearchParams(location.search).get('character');
   renderer.character = characters.find((name) => name === selected) ?? 'Swat';
   function updateLinks() {
+    partnerChoice.hidden = mode.value !== 'coop';
+    renderer.partnerCharacter = characters[skin2.selectedIndex];
     for (const link of nav.querySelectorAll('a')) {
       const url = new URL(link.href);
       url.searchParams.set('character', renderer.character);
@@ -106,7 +125,7 @@ async function boot() {
     }
   }
   updateLinks();
-  difficulty.onchange = speed.onchange = devils.onchange = () => {
+  mode.onchange = skin2.onchange = difficulty.onchange = speed.onchange = devils.onchange = () => {
     mixer.play(564);
     const url = new URL(location.href);
     setRules(url);
@@ -147,11 +166,12 @@ async function boot() {
   const keys = new Set<string>();
   const pressed = new Set<string>();
   let weapon: Slot | undefined;
+  let weapon2: Slot | undefined;
   function clear() {
     keys.clear();
     pressed.clear();
     fire = false;
-    weapon = undefined;
+    weapon = weapon2 = undefined;
   }
   function show(label: string, action: string) {
     running = false;
@@ -230,17 +250,34 @@ async function boot() {
     if (k === 'Digit3') weapon = 3;
     if (k === 'Period') weapon = game.cycle(1);
     if (k === 'Comma') weapon = game.cycle(-1);
-    if (k === 'Space' || k === 'Slash') fire = true;
+    if (game.partner && (k === 'KeyE' || k === 'KeyQ'))
+      weapon2 = game.cycle(k === 'KeyE' ? 1 : -1, game.partner);
+    if ((!game.partner && k === 'Space') || k === 'Slash') fire = true;
   };
   const down = (a: string, b: string) =>
     keys.has(a) || keys.has(b) || pressed.has(a) || pressed.has(b);
+  function readout(state: PlayerState) {
+    if (!state.actor.hp) return state.respawn
+      ? '复活 ' + Math.max(0, state.respawn / game.rate).toFixed(1) + 's' : '倒地';
+    return state.weapon === 3 ? 'SHOTGUN ' + state.shells :
+      state.weapon === 2 ? 'UZI ' + state.ammo : 'PISTOL ∞';
+  }
   function draw() {
     renderer.draw(game);
     document.querySelector('header b')!.textContent =
       number + ' / ' + name.toUpperCase() + ' · ' + game.difficulty.label +
       ' ×' + game.rate / 25 + (game.devilsEnabled ? ' · 恶魔开启' : ' · 恶魔关闭');
     hp.style.width = game.player.hp / 2 + '%';
-    document.querySelector('#gun')!.textContent =
+    secondHud.hidden = !game.partner;
+    document.body.classList.toggle('coop', !!game.partner);
+    controls.textContent = game.partner
+      ? 'P1 方向键 / 射击 , . 切换　P2 WASD 空格射击 Q E 切换　P 暂停 R 重开'
+      : soloControls;
+    if (game.partner) {
+      secondHud.querySelector('span')!.style.width = game.partner.actor.hp / 2 + '%';
+      document.querySelector('#gun2')!.textContent = 'P2 ' + readout(game.partner);
+    }
+    document.querySelector('#gun')!.textContent = game.partner ? 'P1 ' + readout(game.team[0]) :
       game.weapon === 3 ? 'SHOTGUN ' + game.shells :
       game.weapon === 2
         ? 'UZI ' + game.ammo
@@ -274,17 +311,27 @@ async function boot() {
       if (elapsed >= 1000 / game.rate) {
         while (elapsed >= 1000 / game.rate) {
           elapsed -= 1000 / game.rate;
+          const coop = !!game.partner;
+          const held = (code: string) => keys.has(code) || pressed.has(code);
           game.step({
-            x: down('ArrowLeft', 'KeyA') ? -1 : +down('ArrowRight', 'KeyD'),
-            y: down('ArrowUp', 'KeyW') ? -1 : +down('ArrowDown', 'KeyS'),
+            x: coop ? +held('ArrowRight') - +held('ArrowLeft') : down('ArrowLeft', 'KeyA') ? -1 : +down('ArrowRight', 'KeyD'),
+            y: coop ? +held('ArrowDown') - +held('ArrowUp') : down('ArrowUp', 'KeyW') ? -1 : +down('ArrowDown', 'KeyS'),
             equalSpeed: equalSpeed.checked,
             spread: spread.checked,
             fire,
-            held: down('Space', 'Slash'),
+            held: coop ? held('Slash') : down('Space', 'Slash'),
             weapon,
-          });
+          }, coop ? {
+            x: +held('KeyD') - +held('KeyA'),
+            y: +held('KeyS') - +held('KeyW'),
+            fire: pressed.has('Space'),
+            held: held('Space'),
+            weapon: weapon2,
+            equalSpeed: equalSpeed.checked,
+            spread: spread.checked,
+          } : undefined);
           renderer.stamp(game);
-          weapon = undefined;
+          weapon = weapon2 = undefined;
           pressed.clear();
           if (game.result) ending++;
           fire = false;

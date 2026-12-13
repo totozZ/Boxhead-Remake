@@ -181,6 +181,13 @@
     #characters label:focus-within { outline: 2px solid white; }
     .replay #characters, .replay nav, nav:empty { display: none; }
     #rules[hidden] { display: none; }
+    #partner[hidden], #second[hidden] { display: none; }
+    #second { color: #59e6ff; }
+    .coop #gun { color: #ffbe44; }
+    .coop #next { display: none; }
+    .coop aside { font-size: 15px; }
+    .coop i { width: 70px; }
+    #second span { background: #59e6ff; }
     #rules select {
       background: #242424;
       color: white;
@@ -228,6 +235,8 @@
         <nav aria-label="选择地图并新开一局"></nav>
         <div id="characters" role="radiogroup" aria-label="选择角色"></div>
         <div id="rules" class="options" hidden>
+          <label>模式<select id="mode"><option value="solo">单人</option><option value="coop">本地合作</option></select></label>
+          <label id="partner" hidden>2P<select id="skin2"></select></label>
           <label>难度<select id="difficulty"></select></label>
           <label>速度<select id="speed">
             <option value="0.5">慢速 ×0.5</option>
@@ -248,10 +257,10 @@
     <aside>
       <b
         >HP <i><span></span></i></b
-      ><b id="gun">PISTOL ∞</b><b id="next"></b><b id="kills">0 / 10</b>
+      ><b id="gun">PISTOL ∞</b><b id="second" hidden><i><span></span></i> <b id="gun2"></b></b><b id="next"></b><b id="kills">0 / 10</b>
     </aside>
     <footer>
-      方向键 / WASD 移动　空格 / 斜杠 射击　1–3 或 , . 切换　P 暂停　R 重开<output
+      <div id="controls">方向键 / WASD 移动　空格 / 斜杠 射击　1–3 或 , . 切换　P 暂停　R 重开</div><output
       ></output>
     </footer>
   </main>

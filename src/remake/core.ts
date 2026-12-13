@@ -1,5 +1,7 @@
 export type Pair = [number, number];
 export type Room = {
+  partners?: Pair[];
+  starts?: Pair[];
   devilSpawn?: Pair[];
   devilHands?: [number, number, number][];
   pickups?: Pair[];
@@ -29,6 +31,7 @@ export const difficulties = [
   { label: '噩梦', wave: 35, multiplier: 50 },
 ] as const;
 export type GameOptions = {
+  coop?: boolean;
   difficulty?: number;
   speed?: 0.5 | 1 | 2;
   devils?: boolean;
@@ -132,6 +135,30 @@ function comboTicks(index: number, rate: number) {
   );
 }
 
+export class PlayerState {
+  weapon: Slot = 1;
+  ammo = 100;
+  shells = 20;
+  shield = 0;
+  respawn = 0;
+  constructor(readonly actor: Actor) {}
+  cooldown = 0;
+  shot?: {
+    weapon: Slot;
+    action: string;
+    frame: number;
+    dir: number;
+    x: number;
+    y: number;
+    originX: number;
+    originY: number;
+    ends: Pair[];
+    endX: number;
+    endY: number;
+    until: number;
+  };
+}
+
 export class Game {
   pickups: Pickup[];
   pickupMessage = '';
@@ -141,7 +168,9 @@ export class Game {
   private rewardSeed: number;
   private wallSoundSeed: number;
   private voiceSeed: number;
-  player: Actor;
+  readonly team: PlayerState[] = [];
+  get player() { return this.team[0].actor; }
+  get partner() { return this.team[1]; }
   enemies: Actor[] = [];
   sounds: number[] = [];
   // Per-tick events. The renderer stamps these onto the floor exactly once.
@@ -175,24 +204,31 @@ export class Game {
     return this.multiplier <= 1 ? 0 : Math.max(0, this.decay / comboTicks(this.multiplier, this.rate));
   }
   readonly awards: { x: number; y: number; points: number }[] = [];
-  weapon: Slot = 1;
-  ammo = 100;
-  shells = 20;
+  get weapon() { return this.team[0].weapon; }
+  set weapon(value: PlayerState["weapon"]) { this.team[0].weapon = value; }
+  get ammo() { return this.team[0].ammo; }
+  set ammo(value: PlayerState["ammo"]) { this.team[0].ammo = value; }
+  get shells() { return this.team[0].shells; }
+  set shells(value: PlayerState["shells"]) { this.team[0].shells = value; }
+  get cooldown() { return this.team[0].cooldown; }
+  set cooldown(value: PlayerState["cooldown"]) { this.team[0].cooldown = value; }
+  get shot() { return this.team[0].shot; }
+  set shot(value: PlayerState["shot"]) { this.team[0].shot = value; }
   get ammoLimit() {
     return this.best >= 39 ? 400 : this.best >= 17 ? 200 : 100;
   }
   get shellLimit() {
     return this.best >= 41 ? 80 : this.best >= 21 ? 40 : 20;
   }
-  available(slot: Slot) {
-    return slot === 1 || (slot === 2 ? this.best >= 5 && this.ammo > 0
-      : this.best >= 10 && this.shells > 0);
+  available(slot: Slot, state = this.team[0]) {
+    return slot === 1 || (slot === 2 ? this.best >= 5 && state.ammo > 0
+      : this.best >= 10 && state.shells > 0);
   }
-  cycle(step: 1 | -1): Slot {
-    let slot = this.weapon;
+  cycle(step: 1 | -1, state = this.team[0]): Slot {
+    let slot = state.weapon;
     do {
       slot = ((slot + step + 2) % 3 + 1) as Slot;
-    } while (!this.available(slot));
+    } while (!this.available(slot, state));
     return slot;
   }
   readonly rate: number;
@@ -210,21 +246,6 @@ export class Game {
   waveKills = 0;
   remaining = this.rules.total;
   private spawnTimer = this.rules.spawnDelay;
-  cooldown = 0;
-  shot?: {
-    weapon: Slot;
-    action: string;
-    frame: number;
-    dir: number;
-    x: number;
-    y: number;
-    originX: number;
-    originY: number;
-    ends: Pair[];
-    endX: number;
-    endY: number;
-    until: number;
-  };
   readonly walls = new Map<number, { x: number; y: number; hp: number; fade: number }>();
   readonly rubble: Pair[] = [];
   readonly barrels = new Map<number, Pair>();
@@ -235,6 +256,7 @@ export class Game {
   private readonly neighbors: Int32Array;
   private readonly queue: Int32Array;
   private goal = -1;
+  private secondGoal = -1;
   constructor(
     readonly room: Room,
     private seed = 12,
@@ -244,7 +266,7 @@ export class Game {
     this.rate = fps * (options.speed ?? 1);
     this.devilsEnabled = options.devils !== false && !!room.devilSpawn?.length;
     this.difficulty = difficulties[options.difficulty ?? 0] ?? difficulties[0];
-    this.setMultiplier(this.difficulty.multiplier);
+
     this.beginWave(this.difficulty.wave);
     this.effectSeed = seed ^ 0x6a09e667;
     this.rewardSeed = seed;
@@ -255,7 +277,7 @@ export class Game {
       y,
       available: 0,
     }));
-    this.player = new Actor(...room.start, 'player');
+    this.team.push(new PlayerState(new Actor(...room.start, 'player')));
     // Clip overhanging scenery before flattening coordinates into row indices.
     for (const [l, t, r, b] of room.solids)
       for (let y = Math.max(0, t); y < Math.min(b, room.size[1]); y++)
@@ -266,6 +288,12 @@ export class Game {
       this.walls.set(this.key(x, y), { x, y, hp: 1000, fade: 5 });
     for (const point of room.barrels ?? [])
       this.barrels.set(this.key(...point), point);
+    if (options.coop) {
+      const spawn = this.partnerSpawn(this.player);
+      if (!spawn) throw Error('Missing valid second spawn');
+      this.team.push(new PlayerState(new Actor(...spawn, 'player')));
+    }
+    this.setMultiplier(this.difficulty.multiplier);
     // Actor reservations are
     // checked separately in pursue(), so they never invalidate these edges.
     const [width, height] = room.size;
@@ -292,8 +320,21 @@ export class Game {
       }
     }
   }
+  private partnerSpawn(other: Actor) {
+    let best = Infinity, point: Pair | undefined;
+    for (const pos of [...(this.room.partners ?? []), ...(this.room.starts ?? [this.room.start])]) {
+      const [x, y] = pos;
+      const dx = Math.abs(x - other.x), dy = Math.abs(y - other.y);
+      const d = dx * dx + dy * dy;
+      if (d < 4 || d >= best || dx > 19 || dy > 13 || !this.mapFree(x, y, 0.45)) continue;
+      if (this.enemies.some((z) => z.hp > 0 && Math.hypot(z.x - x, z.y - y) < 1)) continue;
+      point = pos;
+      best = d;
+    }
+    return point;
+  }
   get result() {
-    return this.player.hp <= 0 ? 'GAME OVER' : '';
+    return this.team.every(({ actor }) => actor.hp <= 0) ? 'GAME OVER' : '';
   }
   private beginWave(wave: number) {
     this.wave = wave;
@@ -364,7 +405,7 @@ export class Game {
     for (let pass = 0; pass < (impact ? 1 : 3); pass++) {
       let changed = false;
       const contacts =
-        p === this.player ? this.enemies : [this.player, ...this.enemies];
+        p === this.player && !this.partner ? this.enemies : [...this.team.map((s) => s.actor), ...this.enemies];
       for (const z of contacts) {
         if (z === p || z.hp <= 0) continue;
         const dist = Math.hypot(x - z.x, y - z.y);
@@ -397,12 +438,13 @@ export class Game {
     damage: number,
     melee = false,
   ) {
-    if (actor.hp <= 0) return;
+    if (actor.hp <= 0 || (actor.kind === 'player' &&
+        this.team.some((s) => s.actor === actor && s.shield > 0))) return;
     actor.hp = Math.max(0, actor.hp - damage);
     const dx = actor.x - fromX,
       dy = actor.y - fromY;
     const length = Math.hypot(dx, dy);
-    const mass = actor.kind === 'devil' ? 5 : actor === this.player ? 2 : 1;
+    const mass = actor.kind === 'devil' ? 5 : actor.kind === 'player' ? 2 : 1;
     const strength = melee
       ? Math.max(damage / 5 / 32 / 2, 0.3)
       : Math.max(((damage / 5) * 2) / 32 / mass, 0.3);
@@ -422,7 +464,7 @@ export class Game {
       frame: 0,
     };
     this.splat(actor);
-    if (actor !== this.player) {
+    if (actor.kind !== 'player') {
       actor.frame = 0;
       actor.animate(actor.hp <= 0 ? 'Dying' : action, 0);
       if (actor.hp <= 0) this.recordKill(actor);
@@ -438,7 +480,7 @@ export class Game {
     if (actor.hp > 0) {
       this.splat(actor);
       hit.frame = Math.min(1, hit.frame + 0.34);
-      if (actor !== this.player) actor.frame = hit.frame;
+      if (actor.kind !== 'player') actor.frame = hit.frame;
     }
     if (--hit.ticks <= 0) {
       actor.impact = undefined;
@@ -452,15 +494,23 @@ export class Game {
   }
   // Shared distance field, rebuilt when the player changes cells or terrain opens.
   private routes() {
-    const x = Math.floor(this.player.x),
-      y = Math.floor(this.player.y);
-    if (this.goal === this.key(x, y)) return;
-    this.goal = this.key(x, y);
+    const first = this.player.hp > 0 ? this.player : this.partner?.actor ?? this.player;
+    const second = this.partner?.actor;
+    const goal = this.key(first.x, first.y);
+    const other = second && second.hp > 0 && second !== first ? this.key(second.x, second.y) : -1;
+    if (goal === this.goal && other === this.secondGoal) return;
+    this.goal = goal;
+    this.secondGoal = other;
     const { distance, neighbors, queue } = this;
     distance.fill(Infinity);
-    distance[this.goal] = 0;
-    queue[0] = this.goal;
+    distance[goal] = 0;
+    queue[0] = goal;
     let end = 1;
+    if (other >= 0 && other !== goal) {
+      distance[other] = 0;
+      queue[end++] = other;
+    }
+    const sources = end;
     for (let head = 0; head < end; head++) {
       const cell = queue[head];
       const cost = distance[cell] + 1;
@@ -482,7 +532,8 @@ export class Game {
     const breach = (this.breach ??= new Float64Array(distance.length));
     breach.fill(Infinity);
     breach[this.goal] = 0;
-    end = 1;
+    if (sources === 2) breach[other] = 0;
+    end = sources;
     const [width, height] = this.room.size;
     for (let head = 0; head < end; head++) {
       const cell = queue[head];
@@ -527,8 +578,10 @@ export class Game {
     this.multiplier = Math.max(1, Math.min(999, value));
     const ammoLimit = this.ammoLimit, shellLimit = this.shellLimit;
     this.best = Math.max(this.best, this.multiplier);
-    if (this.ammoLimit > ammoLimit) this.ammo = this.ammoLimit;
-    if (this.shellLimit > shellLimit) this.shells = this.shellLimit;
+    for (const state of this.team) {
+      if (this.ammoLimit > ammoLimit) state.ammo = this.ammoLimit;
+      if (this.shellLimit > shellLimit) state.shells = this.shellLimit;
+    }
     this.decay = comboTicks(this.multiplier, this.rate);
   }
   private recordKill(z: Actor) {
@@ -552,24 +605,24 @@ export class Game {
       });
     }
   }
-  private collect() {
+  private collect(state: PlayerState) {
     // RandomPickup scales the life weight by the sum of active non-pistol weights.
     // Keep reward draws independent of the spawn stream for deterministic replay.
-    const ammoWeight = this.best >= 5 ? (1 - this.ammo / this.ammoLimit) * 0.75 + 0.25 : 0;
-    const shellWeight = this.best >= 10 ? (1 - this.shells / this.shellLimit) * 0.75 + 0.25 : 0;
-    const lifeWeight = (1 - this.player.hp / 200) * (ammoWeight + shellWeight);
+    const ammoWeight = this.best >= 5 ? (1 - state.ammo / this.ammoLimit) * 0.75 + 0.25 : 0;
+    const shellWeight = this.best >= 10 ? (1 - state.shells / this.shellLimit) * 0.75 + 0.25 : 0;
+    const lifeWeight = (1 - state.actor.hp / 200) * (ammoWeight + shellWeight);
     this.rewardSeed = (Math.imul(1664525, this.rewardSeed) + 1013904223) >>> 0;
     const roll = (this.rewardSeed / 2 ** 32) * (ammoWeight + shellWeight + lifeWeight);
     if (roll < ammoWeight) {
-      this.ammo = this.ammoLimit;
-      if (this.weapon === 2) this.cooldown = 0;
+      state.ammo = this.ammoLimit;
+      if (state.weapon === 2) state.cooldown = 0;
       this.pickupMessage = 'UZI 弹药已补满';
     } else if (roll < ammoWeight + shellWeight) {
-      this.shells = this.shellLimit;
-      if (this.weapon === 3) this.cooldown = 0;
+      state.shells = this.shellLimit;
+      if (state.weapon === 3) state.cooldown = 0;
       this.pickupMessage = '霰弹枪弹药已补满';
     } else if (lifeWeight > 0) {
-      this.player.hp = 200;
+      state.actor.hp = 200;
       this.pickupMessage = '生命已补满';
     } else {
       this.pickupMessage = '尚无可补给的武器';
@@ -585,16 +638,17 @@ export class Game {
   }
   private updatePickups() {
     if (this.ticks >= this.messageUntil) this.pickupMessage = '';
-    const cell = this.key(this.player.x, this.player.y);
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const item = this.pickups[i];
       if (item.expires !== undefined && item.expires < this.ticks) {
         this.pickups.splice(i, 1);
         continue;
       }
-      if (item.available > this.ticks || cell !== this.key(item.x, item.y))
-        continue;
-      this.collect();
+      if (item.available > this.ticks) continue;
+      const state = this.team.find(({ actor }) => actor.hp > 0 &&
+        this.key(actor.x, actor.y) === this.key(item.x, item.y));
+      if (!state) continue;
+      this.collect(state);
       if (item.expires !== undefined) this.pickups.splice(i, 1);
       else item.available = this.ticks + 30 * this.rate + 2;
     }
@@ -629,7 +683,7 @@ export class Game {
       const [x, y] = point;
       this.blasts.push({ x, y, frame: 0 });
       this.sounds.push(548);
-      for (const actor of [this.player, ...this.enemies]) {
+      for (const actor of [...this.team.map((s) => s.actor), ...this.enemies]) {
         const d = Math.hypot(actor.x - x, actor.y - y);
         if (d <= 2) this.hurt(actor, x, y, d <= 1 ? 100 : d <= 1.5 ? 75 : 50);
       }
@@ -687,35 +741,35 @@ export class Game {
     }
     return Infinity;
   }
-  private fire(spread: boolean) {
-    const p = this.player;
+  private fire(state: PlayerState, spread: boolean) {
+    const p = state.actor;
     const [u, v] = directions[p.dir];
     const length = Math.hypot(u, v);
     let dx = u / length,
       dy = v / length;
-    if (spread && this.weapon !== 3) {
+    if (spread && state.weapon !== 3) {
       // Draw exactly once per fired shot, independently of spawns and effects.
       this.spreadSeed =
         (Math.imul(1664525, this.spreadSeed) + 1013904223) >>> 0;
       const offset =
-        (this.spreadSeed / 2 ** 31 - 1) * spreadDegrees[this.weapon];
+        (this.spreadSeed / 2 ** 31 - 1) * spreadDegrees[state.weapon];
       const angle = ((p.dir * 45 + offset) * Math.PI) / 180;
       dx = Math.cos(angle);
       dy = Math.sin(angle);
     }
-    const offsets = this.room.origins?.[this.weapon + '/' + p.action]?.[p.dir];
+    const offsets = this.room.origins?.[state.weapon + '/' + p.action]?.[p.dir];
     const [ox, oy] = offsets?.[Math.floor(p.frame) % offsets.length] ?? [0, 0];
     const startX = p.x + ox,
       startY = p.y + oy;
-    const slot = this.weapon, best = this.best;
+    const slot = state.weapon, best = this.best;
     const uzi = slot === 2, shotgun = slot === 3;
     const range = shotgun ? (best >= 35 ? 10.5 : 7)
       : uzi && best >= 61 ? 100 : uzi && best >= 23 ? 12 : 8;
     const damage = shotgun ? (best >= 56 ? 102 : 51)
       : uzi ? (best >= 90 ? 140 : best >= 48 ? 70 : 35) : best >= 8 ? 52 : 26;
-    this.cooldown = shotgun ? (best >= 43 ? 3 : 12) : uzi ? (best >= 13 ? 2 : 4) : 8;
-    if (uzi) this.ammo--;
-    if (shotgun) this.shells--;
+    state.cooldown = shotgun ? (best >= 43 ? 3 : 12) : uzi ? (best >= 13 ? 2 : 4) : 8;
+    if (uzi) state.ammo--;
+    if (shotgun) state.shells--;
     this.sounds.push(shotgun ? 561 : uzi ? 562 : 558);
 
     const angles = [0];
@@ -728,7 +782,7 @@ export class Game {
     // Resolve the entire volley against one snapshot, then apply its effects.
     const traces = angles.map((angle) => {
       const a = (angle * Math.PI) / 180;
-      return this.trace(ox, oy, dx * Math.cos(a) - dy * Math.sin(a),
+      return this.trace(p, ox, oy, dx * Math.cos(a) - dy * Math.sin(a),
         dy * Math.cos(a) + dx * Math.sin(a), range);
     });
     for (const { hit, object, wall } of traces) {
@@ -741,8 +795,8 @@ export class Game {
       }
     }
     const [x, y] = traces[0].end;
-    this.shot = {
-      weapon: this.weapon,
+    state.shot = {
+      weapon: state.weapon,
       action: p.action,
       frame: p.frame,
       dir: p.dir,
@@ -756,8 +810,7 @@ export class Game {
       until: this.ticks + 2,
     };
   }
-  private trace(ox: number, oy: number, dx: number, dy: number, range: number) {
-    const p = this.player;
+  private trace(p: Actor, ox: number, oy: number, dx: number, dy: number, range: number) {
     const startX = p.x + ox, startY = p.y + oy;
     // A muzzle beyond a thin corner must not bypass the blocking cell.
     let object = -1;
@@ -792,7 +845,7 @@ export class Game {
       : startY + dy * distance;
     return { hit, object, wall, end: [x, y] as Pair };
   }
-  private devilAttack(z: Actor, speed: number) {
+  private devilAttack(z: Actor, speed: number, p: Actor) {
     if (z.action === 'Devil_Attack') {
       const before = z.frame;
       z.frame += Math.min(0.2 * speed * fps * 1.5, 1);
@@ -818,8 +871,8 @@ export class Game {
       if (z.frame >= 4) z.animate('Stand', 0);
       return true;
     }
-    const dx = this.player.x - z.x,
-      dy = this.player.y - z.y,
+    const dx = p.x - z.x,
+      dy = p.y - z.y,
       d = Math.hypot(dx, dy);
     if (z.attackDelay > 0) z.attackDelay--;
     else if (d <= 5 && this.wallDistance(z.x, z.y, dx, dy, 1) > 1) {
@@ -857,7 +910,7 @@ export class Game {
   }
   private advanceFireballs() {
     if (!this.fireballs.length) return;
-    const actors = [this.player, ...this.enemies];
+    const actors = [...this.team.map((s) => s.actor), ...this.enemies];
     this.fireballs = this.fireballs.filter((ball) => {
       ball.dx *= 1.02;
       ball.dy *= 1.02;
@@ -904,7 +957,10 @@ export class Game {
     });
   }
   private pursue(z: Actor) {
-    const p = this.player;
+    const other = this.partner?.actor;
+    const p = other && other.hp > 0 && (this.player.hp <= 0 ||
+      Math.hypot(other.x - z.x, other.y - z.y) < Math.hypot(this.player.x - z.x, this.player.y - z.y))
+      ? other : this.player;
     const devil = z.kind === 'devil';
     const speed = this.rules.speed * (devil ? 2 : 1);
     if (this.advanceImpact(z) && z.hp > 0) return;
@@ -926,7 +982,7 @@ export class Game {
       y = Math.floor(z.y);
     const dx = Math.floor(p.x) - x,
       dy = Math.floor(p.y) - y;
-    if (devil && this.devilAttack(z, speed)) return;
+    if (devil && this.devilAttack(z, speed, p)) return;
     if (z.action === 'Zombie_Attack') {
       if ((z.frame += Math.min(0.3 * speed * 25 * 1.5, 1)) >= 4) {
         const [u, v] = directions[z.dir];
@@ -981,7 +1037,7 @@ export class Game {
         const a = x + u,
           b = y + v;
         if (
-          (devil && this.key(a, b) === this.goal) ||
+          (devil && this.distance[this.key(a, b)] === 0) ||
           this.wall(a, b) ||
           this.wall(a, y) ||
           this.wall(x, b)
@@ -1018,29 +1074,11 @@ export class Game {
       z.y += (speed * v) / d;
     }
   }
-  step(input: Input) {
-    this.awards.length = 0;
-    this.sounds.length = 0;
-    this.splats.length = 0;
-    this.advanceWalls();
-    if (this.blasts.length)
-      this.blasts = this.blasts.filter((blast) => (blast.frame += 2.5) < 18);
-    if (this.result) {
-      if (this.player.hp <= 0 && this.player.action !== 'Dead') {
-        this.splat(this.player);
-        this.player.animate('Dying', 0.34);
-        if (this.player.frame >= 5) this.player.animate('Dead', 0);
-      }
-      for (const z of this.enemies) if (z.hp <= 0) this.pursue(z);
-      this.shot = undefined;
-      return;
-    }
-    this.ticks++;
-    const p = this.player,
-      { x, y, fire } = input;
-    if (this.shot && this.shot.until <= this.ticks) this.shot = undefined;
-    if (this.multiplier > 1 && this.decay-- < 0)
-      this.setMultiplier(this.multiplier - 1);
+  private control(state: PlayerState, input: Input) {
+    const p = state.actor;
+    const { x, y, fire } = input;
+    if (state.shot && state.shot.until <= this.ticks) state.shot = undefined;
+    if (state.shield > 0) state.shield--;
     if (!this.advanceImpact(p)) {
       if (p.wait > 0) p.wait--;
       else {
@@ -1052,25 +1090,78 @@ export class Game {
         const step = input.equalSpeed
           ? 0.16 / Math.max(1, Math.hypot(x, y))
           : 0.16;
-        this.move(x * step, y * step);
+        const other = this.team.find((s) => s !== state && s.actor.hp > 0)?.actor;
+        let dx = x * step, dy = y * step;
+        if (other) {
+          const gapX = Math.abs(p.x - other.x), gapY = Math.abs(p.y - other.y);
+          if (Math.abs(p.x + dx - other.x) > Math.max(19, gapX)) dx = 0;
+          if (Math.abs(p.y + dy - other.y) > Math.max(13, gapY)) dy = 0;
+        }
+        this.move(dx, dy, p);
         const action = oldX === p.x && oldY === p.y ? 'Stand' : 'Walk';
-        const previousWeapon = this.weapon;
-        if (this.cooldown) this.cooldown--;
-        if (!this.available(this.weapon)) this.weapon = 1;
-        if (input.weapon && this.available(input.weapon)) this.weapon = input.weapon;
+        const previousWeapon = state.weapon;
+        if (state.cooldown) state.cooldown--;
+        if (!this.available(state.weapon, state)) state.weapon = 1;
+        if (input.weapon && this.available(input.weapon, state)) state.weapon = input.weapon;
         // State_PlayerControl starts a new clip at zero. Only repeated
         // updates advance the XSI sequence, including turns within a walk.
-        const frames = this.room.origins?.[this.weapon + '/' + action]?.[p.dir];
+        const frames = this.room.origins?.[state.weapon + '/' + action]?.[p.dir];
         const period = frames?.length || (action === 'Stand' ? 1 : 8);
         p.frame =
-          this.ticks === 1 || action !== p.action || previousWeapon !== this.weapon
+          this.ticks === 1 || action !== p.action || previousWeapon !== state.weapon
             ? 0
             : (p.frame + 0.32) % period;
         p.action = action;
-        const automatic = this.weapon === 3 ? this.best >= 18 : this.best >= 3;
-        if ((fire || (input.held && automatic)) && !this.cooldown)
-          this.fire(input.spread !== false);
+        const automatic = state.weapon === 3 ? this.best >= 18 : this.best >= 3;
+        if ((fire || (input.held && automatic)) && !state.cooldown)
+          this.fire(state, input.spread !== false);
       }
+    }
+  }
+  private fallen(state: PlayerState) {
+    const p = state.actor;
+    state.shot = undefined;
+    if (p.action !== 'Dead') {
+      this.splat(p);
+      p.animate('Dying', 0.34);
+      if (p.frame >= 5) {
+        p.animate('Dead', 0);
+        state.respawn = Math.ceil(this.rate * 4) + 26;
+      }
+      return;
+    }
+    if (!this.partner || this.result || --state.respawn > 0) return;
+    const other = this.team.find((s) => s !== state)!.actor;
+    const spawn = this.partnerSpawn(other);
+    if (!spawn) return;
+    [p.x, p.y] = spawn;
+    p.hp = 200;
+    p.wait = 0;
+    p.animate('Stand', 0);
+    state.shield = 125;
+    state.weapon = 1;
+    state.ammo = this.ammoLimit;
+    state.shells = this.shellLimit;
+    state.cooldown = 0;
+  }
+  step(input: Input, second: Input = { x: 0, y: 0, fire: false }) {
+    this.awards.length = 0;
+    this.sounds.length = 0;
+    this.splats.length = 0;
+    this.advanceWalls();
+    if (this.blasts.length)
+      this.blasts = this.blasts.filter((blast) => (blast.frame += 2.5) < 18);
+    if (this.result) {
+      for (const state of this.team) this.fallen(state);
+      for (const z of this.enemies) if (z.hp <= 0) this.pursue(z);
+      return;
+    }
+    this.ticks++;
+    if (this.multiplier > 1 && this.decay-- < 0)
+      this.setMultiplier(this.multiplier - 1);
+    for (const state of this.team) {
+      if (state.actor.hp <= 0) this.fallen(state);
+      else this.control(state, state === this.partner ? second : input);
     }
     if (this.multikill && this.multikillTimer-- < 0) this.multikill = 0;
     this.updatePickups();
