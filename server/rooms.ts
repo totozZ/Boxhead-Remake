@@ -20,6 +20,7 @@ function remaining(r: Room, now = Date.now()) {
 }
 type Seat = {
   character: Character;
+  checkpointEpoch?: number;
   compressed?: boolean;
   key: string; socket?: WebSocket; ready: boolean; input: Input; last: number; lastInput: number; sequence: number; stale: number;
 };
@@ -53,11 +54,19 @@ export function attachRooms(server: Server, loadMap = localMap) {
   }
   function lobby(r: Room) {
     // Include the final frame even when the normal stream skipped a busy socket.
-    const checkpoint = r.game ? { ...snapshot(r.game), floorHistory: r.floor } : undefined;
+    // The game stays frozen until start increments epoch. Each ordered connection
+    // needs the checkpoint once, including a replacement joining the same pause.
+    let checkpoint: ReturnType<typeof snapshot> & { floorHistory: FloorMarks[] } | undefined;
     const seconds = remaining(r);
     for (const s of r.seats) {
       s.input = idle();
-      send(s.socket, { type: 'lobby', checkpoint, epoch: r.epoch, frame: r.frame, seats: r.seats.map(p => !p.socket ? 'offline' : p.ready ? 'ready' : 'waiting'),
+      if (s.socket?.readyState !== WebSocket.OPEN) continue;
+      const needsState = r.game && s.checkpointEpoch !== r.epoch;
+      if (needsState && r.game) {
+        checkpoint ??= { ...snapshot(r.game), floorHistory: r.floor };
+        s.checkpointEpoch = r.epoch;
+      }
+      send(s.socket, { type: 'lobby', checkpoint: needsState ? checkpoint : undefined, epoch: r.epoch, frame: r.frame, seats: r.seats.map(p => !p.socket ? 'offline' : p.ready ? 'ready' : 'waiting'),
         seconds, characters: r.seats.map(p => p.character), canChoose: !s.ready && (!r.game || r.finished),
         finished: r.finished, ticks: r.game?.ticks ?? 0, score: r.game?.score ?? 0 });
     }
@@ -103,6 +112,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
         seat = s;
         s.compressed = m.encoding === 'deflate1';
         s.socket = ws;
+        s.checkpointEpoch = undefined;
         s.last = Date.now();
         clearTimeout(timeout);
         send(ws, { type: 'seat', code, index: r.seats.indexOf(s), key: s.key });

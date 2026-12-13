@@ -38,10 +38,16 @@ try {
   assert.equal((await request(script)).status,200);
   assert.equal((await request('remake-assets/room.json')).status,200);
   assert.equal((await request('game.cjs')).status,404);
+  const lobbies = new Map();
   const connect = async (code,native=false,key) => {
     const ws = new WebSocket(base.replace('https:', 'wss:')+'play',
       native ? ['boxhead-v1'] : [], {ca,origin:native ? undefined : new URL(base).origin});
     sockets.push(ws);
+    lobbies.set(ws, []);
+    ws.on('message', raw => {
+      const packet = JSON.parse(raw);
+      if (packet.type === 'lobby') lobbies.get(ws).push(packet);
+    });
     await once(ws,'open',{signal});
     ws.send(JSON.stringify({type:'join',code,key}));
     const [raw] = await once(ws,'message',{signal});
@@ -62,9 +68,46 @@ try {
   const [a,b]=await Promise.all(states);
   assert.equal(a.ticks,1);
   assert.deepEqual(a,b);
+  const nextLobby = ws => new Promise((resolve,reject) => {
+    signal.addEventListener('abort',()=>reject(Error('Missing lobby')),{once:true});
+    function receive(raw) {
+      const packet = JSON.parse(raw);
+      if (packet.type !== 'lobby') return;
+      ws.off('message',receive);
+      resolve(packet);
+    }
+    ws.on('message',receive);
+  });
+  async function action(type, epoch) {
+    const packets = Promise.all(sockets.slice(0,2).map(nextLobby));
+    sockets[0].send(JSON.stringify({type,epoch}));
+    return packets;
+  }
+  const paused = await action('pause',1);
+  assert.ok(paused[0].checkpoint.ticks >= 1);
+  assert.deepEqual(paused[0].checkpoint,paused[1].checkpoint);
+  // Model a full history with one mark per event frame, keeping real lobby fields.
+  const full = {...paused[0].checkpoint, floorHistory: Array.from({length:256}, (_,i) => ({
+    rubble:[], blasts:[], splats:[{x:5+i/100,y:8+i/100,variant:i%3,rotation:i%3}],
+  }))};
+  let bytes = 0, baseline = 0, fullBaseline = 0;
+  for (let i=0;i<10;i++) {
+    for (const packet of await action(i%2 ? 'unready' : 'ready',1)) {
+      assert.equal(packet.seats[0],i%2 ? 'waiting' : 'ready');
+      assert.ok(!('checkpoint' in packet));
+      bytes += Buffer.byteLength(JSON.stringify(packet));
+      fullBaseline += Buffer.byteLength(JSON.stringify({...packet,checkpoint:full}));
+      baseline += Buffer.byteLength(JSON.stringify({...packet,checkpoint:paused[0].checkpoint}));
+    }
+  }
+  console.log('10 readiness changes across two seats, JSON payload bytes:', {bytes,baseline,fullBaseline});
+  const peerUpdate = nextLobby(sockets[1]);
   const replaced = once(sockets[0],'close',{signal});
   const resumed = await connect(first.code,false,first.key);
   assert.equal(resumed.index,0);
+  assert.ok(!('checkpoint' in await peerUpdate));
+  const restored = lobbies.get(sockets[2])[0] ?? await nextLobby(sockets[2]);
+  assert.deepEqual(restored.checkpoint,paused[0].checkpoint);
   const [status,reason] = await replaced;
   assert.equal(status,4002);
   assert.equal(reason.toString(),'replaced');
