@@ -5,7 +5,7 @@ import { bindTouch } from './browser-touch';
 import { bindControls, keyName } from './controls';
 import { bindAudio, SoundMixer } from './audio';
 import { Game, difficulties, type PlayerState, type Slot, type GameOptions } from './core';
-import { characters, load, Renderer, upgrades } from './render';
+import { browserSurface, characters, load, Renderer, upgrades } from './render';
 
 const panel = document.querySelector<HTMLElement>('#panel')!;
 const title = document.querySelector('strong')!;
@@ -195,7 +195,7 @@ async function boot() {
   const newGame = () =>
     new Game(assets.room, 12, crypto.getRandomValues(new Uint32Array(1))[0], settings());
   let game = newGame();
-  const renderer = new Renderer(canvas.getContext('2d')!, assets, game.best);
+  const renderer = new Renderer(canvas.getContext('2d')!, assets, game.best, browserSurface);
   const selected = params.get('character');
   renderer.character = characters.find((name) => name === selected) ?? 'Swat';
   function remember(room: number) {

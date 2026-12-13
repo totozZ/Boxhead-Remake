@@ -11,6 +11,7 @@
     "extract": "python tools/extraction/extract.py",
     "remake": "vite --config vite.remake.ts",
     "preview:remake": "vite preview --config vite.remake.ts --port 4174 --strictPort",
+    "build:wechat": "tsc && node tools/wechat/build.mjs",
     "build:remake": "tsc && vite build --config vite.remake.ts",
     "bench:routes": "node --experimental-transform-types tests/navigation-bench.mjs",
     "test:reference": "python tools/reference/sample.py && node --experimental-transform-types tests/reference.mjs",
@@ -18,6 +19,7 @@
   },
   "dependencies": {
     "@ruffle-rs/ruffle": "^0.6.0",
+    "fflate": "^0.8.2",
     "peerjs": "^1.5.5",
     "ws": "^8.21.3"
   },

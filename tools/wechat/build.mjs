@@ -1,0 +1,28 @@
+import { build } from 'vite';
+import { readFileSync, writeFileSync, copyFileSync, statSync, mkdirSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { join } from 'node:path';
+
+const root = '.local/web/remake-assets';
+const json = name => JSON.parse(readFileSync(join(root, name + '.json'), 'utf8'));
+const orientation = process.argv.includes('--landscape') ? 'landscape' : 'portrait';
+const outDir = '.local/wechat-' + orientation;
+const manifest = json('manifest');
+const rooms = Array.from({ length: 18 }, (_, i) => json(i === 11 ? 'room' : 'room-' + (i+1)));
+await build({ configFile: false, publicDir: false, build: {
+  outDir, emptyOutDir: false, target: 'es2019',
+  lib: { entry: 'src/wechat/game.ts', name: 'Boxhead', formats: ['iife'], fileName: () => 'game.js' },
+}});
+const write = (name, data) => writeFileSync(join(outDir, name), JSON.stringify(data, null, 2));
+write('game.json', { deviceOrientation: orientation, showStatusBar: false });
+write('project.config.json', { compileType: 'game', appid: 'touristappid',
+  projectname: 'Boxhead-Local-' + orientation, setting: { es6: false, minified: false } });
+mkdirSync(join(outDir, 'assets'), { recursive: true });
+const pack = gzipSync(JSON.stringify({ rooms, manifest, xsi: json('xsi') }), { level: 9 });
+writeFileSync(join(outDir, 'assets/data.bin'), pack);
+let size = pack.length + statSync(join(outDir,'game.js')).size;
+for (const file of new Set(Object.values(manifest.files))) {
+  copyFileSync(join(root, file), join(outDir, 'assets', file));
+  size += statSync(join(root, file)).size;
+}
+console.log(outDir, 'game.js + local assets:', size, 'bytes');

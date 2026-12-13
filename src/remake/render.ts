@@ -17,14 +17,14 @@ type Clip = {
   frames: { Models: Record<string, Model> }[][];
   sequence: number[];
 };
-type Xsi = {
+export type Xsi = {
   splats: [number, number, number][];
   flash: Record<number, Pair>;
   clips: Record<string, Clip>;
   materials: Record<string, { mColor?: number }>;
 };
 type Part = [number, number, number];
-type Scene = Room & {
+export type Scene = Room & {
   number: number;
   pickupOrigin: Pair;
   floor: [string, [number, number, number, number, number, number], Pair][];
@@ -93,8 +93,8 @@ export async function load(number = 12) {
     throw Error('Stale asset bundle');
   return { room, xsi, images, audio };
 }
-type Assets = Awaited<ReturnType<typeof load>>;
-function surface(w: number, h: number) {
+type Assets = Pick<Awaited<ReturnType<typeof load>>, 'room' | 'images' | 'xsi'>;
+export function browserSurface(w: number, h: number) {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -267,10 +267,11 @@ export class Renderer {
   constructor(
     private c: Context,
     private assets: Assets,
-    initialBest = 1,
+    initialBest: number,
+    private createSurface: (w: number, h: number) => Context,
   ) {
     const { room } = assets;
-    this.floor = surface(room.size[0] * 32, room.size[1] * 32);
+    this.floor = this.createSurface(room.size[0] * 32, room.size[1] * 32);
     this.resetFloor(initialBest);
   }
   resetFloor(initialBest = 1) {
@@ -351,7 +352,7 @@ export class Renderer {
             : overlay[id];
       if (part && !part.Empty) models.push(part);
     }
-    const c = surface(128, 128);
+    const c = this.createSurface(128, 128);
     c.translate(64, 80);
     const scale = actor.kind === 'devil' ? 0.42 : 0.35;
     c.scale(scale, scale);
@@ -382,17 +383,20 @@ export class Renderer {
               : mat + '_MC'
           ];
         if (m && texture) {
-          const pattern = c.createPattern(texture, 'repeat')!;
-          pattern.setTransform(new DOMMatrix([m.a, m.b, m.c, m.d, m.tx, m.ty]));
-          c.fillStyle = pattern;
+          // Existing path stays in device space while the fill uses the texture matrix.
+          c.save();
+          c.transform(m.a, m.b, m.c, m.d, m.tx, m.ty);
+          c.fillStyle = c.createPattern(texture, 'repeat')!;
+          c.fill();
+          c.restore();
         } else {
           const value =
             (player ? colors[character] : actor.kind === 'devil' ? devil : zombie)[mat] ??
             materials[mat]?.mColor ??
             0;
           c.fillStyle = '#' + value.toString(16).padStart(6, '0');
+          c.fill();
         }
-        c.fill();
         const shade = part.Shape_Brightness[i];
         if (shade) {
           c.fillStyle = shade > 0 ? 'white' : 'black';
