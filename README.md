@@ -38,7 +38,7 @@ npm run remake
 
 ## 验证与继续开发
 
-`npm test` 运行单元测试。`npm run replay` 在提取后重放固定输入，使用 Node 24 的实验性 TypeScript 转换。`npm run build:remake` 生成本地独立版 dist-remake，需先提取资源。`npm run build` 保留参考站点构建。
+`npm test` 运行单元测试。`npm run test:reference` 对照原版移动，`npm run test:upgrades` 对照十槽的 126 档倍率状态。两项对照使用本机 Chromium 和 Ruffle，不改动原始 SWF。`npm run replay` 在提取后重放固定输入，使用 Node 24 的实验性 TypeScript 转换。`npm run build:remake` 生成本地独立版 dist-remake，需先提取资源。`npm run build` 保留参考站点构建。
 
 [开发总指令](docs/PLAN.md) · [进度](docs/PROGRESS.md) · [仓库审计](docs/REPOSITORY_AUDIT.md) · [路线图](docs/ROADMAP.md) · [版权与发布](docs/COPYRIGHT.md)
 

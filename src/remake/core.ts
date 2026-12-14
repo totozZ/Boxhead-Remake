@@ -1,3 +1,7 @@
+import { applyMilestones, automatic, capacity, effectLevels, interval, inventory,
+  isSlot, reach, slots, strength, widthLevel, type EffectSlot, type Slot } from './progression.ts';
+export { capacity, isSlot, slots, upgrades, type Slot } from './progression.ts';
+
 export type Pair = [number, number];
 export type Room = {
   partners?: Pair[];
@@ -13,57 +17,9 @@ export type Room = {
   walls?: Pair[];
   solids: [number, number, number, number][];
 };
-// CThing_Creature_Player: the tenth entry is bound to the zero key.
-export const slots = [1,2,3,4,5,6,7,8,9,10] as const;
-export type Slot = typeof slots[number];
-export const isSlot = (value: unknown): value is Slot => slots.includes(value as Slot);
-export const inventory = {
-  1:  ['PISTOL', '手枪', 1, 0, Infinity, Infinity],
-  2:  ['UZI', 'UZI', 5, 100, 17, 39],
-  3:  ['SHOTGUN', '霰弹枪', 10, 20, 21, 41],
-  4:  ['BARREL', '油桶', 15, 10, 26, 36],
-  5:  ['GRENADE', '手雷', 20, 20, 42, 52],
-  6:  ['WALL', '路障', 30, 5, 37, 53],
-  7:  ['MINE', '地雷', 40, 10, 54, 64],
-  8:  ['ROCKET', '火箭筒', 50, 20, 66, 85],
-  9:  ['CHARGE', '遥控炸药', 55, 10, 68, 76],
-  10: ['RAILGUN', '轨道炮', 70, 15, 80, 110],
-} as const;
-export function capacity(slot: Slot, best: number) {
-  const [, , , base, double, quad] = inventory[slot];
-  return base * (best >= quad ? 4 : best >= double ? 2 : 1);
-}
 export function readAmmo(state: PlayerState) {
   return inventory[state.weapon][0] + ' ' + (state.weapon === 1 ? '∞' : state.stock[state.weapon]);
 }
-// Multipliers for the object (4, 7, 9) or its flying effect (5, 8).
-const effects = {
-  4: [Infinity, 32, 44], 5: [33, 45, 57], 7: [47, 58, 62],
-  8: [Infinity, 72, 105], 9: [63, 74, 95],
-} as const;
-export const upgrades: [number,string][] = [
-  [3, '手枪自动连发'], [8, '手枪双倍伤害'], [13, 'UZI 快速连发'],
-  [18, '霰弹枪自动连发'], [23, 'UZI 射程提升'], [31, '霰弹枪扩散'],
-  [35, '霰弹枪射程提升'], [43, '霰弹枪快速连发'],
-  [48, 'UZI 双倍伤害'], [51, '霰弹枪扩散增强'],
-  [56, '霰弹枪双倍伤害'], [59, '火箭筒自动连发'],
-  [61, 'UZI 超长射程'], [78, '轨道炮自动连发'],
-  [90, 'UZI 四倍伤害'], [100, '轨道炮快速连发'],
-  [120, '火箭筒快速连发'], [125, '轨道炮射程提升'],
-];
-for (const slot of slots.slice(1)) {
-  const [, name, start, , double, quad] = inventory[slot];
-  upgrades.push([start, '解锁' + (slot === 2 ? ' ' : '') + name],
-    [double, name + ' 双倍弹量'], [quad, name + ' 四倍弹量']);
-}
-for (const slot of [4,5,7,8,9] as const) {
-  const name = inventory[slot][1];
-  const [split, big, bigger] = effects[slot];
-  if (Number.isFinite(split)) upgrades.push([split, name + '分裂']);
-  upgrades.push([big, name + '爆炸增强'], [bigger, name + '爆炸再增强']);
-}
-upgrades.sort(([a],[b]) => a-b);
-
 export type Input = {
   cancel?: boolean;
   x: number;
@@ -676,10 +632,7 @@ export class Game {
     this.multiplier = Math.max(1, Math.min(999, value));
     const old = this.best;
     this.best = Math.max(old, this.multiplier);
-    if (old !== this.best) for (const slot of slots) {
-      const limit = capacity(slot, this.best);
-      if (limit > capacity(slot, old)) for (const state of this.team) state.stock[slot] = limit;
-    }
+    applyMilestones(this.team, old, this.best);
     this.decay = comboTicks(this.multiplier, this.rate);
   }
   private recordKill(z: Actor) {
@@ -785,7 +738,7 @@ export class Game {
         const point = this.barrels.get(id);
         if (!point) continue;
         this.barrels.delete(id);
-        damage = this.placedBarrels.delete(id) ? 150 : 100;
+        damage = this.placedBarrels.delete(id) ? strength(4,this.best) : 100;
         [x,y] = point;
         this.extraEffects(4,x,y,damage,this.best,0);
         changed = true;
@@ -842,7 +795,7 @@ export class Game {
       this.sounds.push(557);
     }
     state.stock[slot]--;
-    state.cooldown = 1;
+    state.cooldown = interval(slot,this.best);
   }
   private advanceDevices() {
     if (!this.devices.length) return;
@@ -857,7 +810,7 @@ export class Game {
         d.timer = this.rate * 2;
       }
       if (--d.timer >= 0) return true;
-      const damage = d.slot === 9 ? 150 : 100;
+      const damage = strength(d.slot,this.best);
       this.extraEffects(d.slot,d.x,d.y,damage,this.best,d.owner);
       this.explode(d.x,d.y,damage);
       return false;
@@ -870,21 +823,20 @@ export class Game {
   private burst(f: Flight) {
     const {x,y,best,owner} = f;
     const rocket = f.kind === 'rocket';
-    const damage = rocket ? 250 : 150;
+    const damage = strength(rocket ? 8 : 5,best);
     this.explode(x,y,damage);
     if (f.kind !== 'cluster') this.extraEffects(rocket ? 8 : 5,x,y,damage,best,owner);
   }
-  private extraEffects(slot: keyof typeof effects, x: number, y: number, damage: number,
+  private extraEffects(slot: EffectSlot, x: number, y: number, damage: number,
     best: number, owner: number) {
-    const [split,big,bigger] = effects[slot];
-    if (best >= split) for (let i = 0; i < 4; i++) {
+    const {split,level} = effectLevels(slot,best);
+    if (split) for (let i = 0; i < 4; i++) {
       const a = (i + (this.flightRandom() - .5) / 2) * Math.PI / 2;
       const life = 16 + Math.floor(this.flightRandom() * 8);
       const speed = .05 + this.flightRandom() * .05;
       this.flights.push({kind:'cluster',owner,x,y,z:0,dx:Math.cos(a)*speed,dy:Math.sin(a)*speed,
         dz:.5,life,best:0});
     }
-    const level = best >= bigger ? 2 : best >= big ? 1 : 0;
     for (let i = 0; i < level * 1.5; i++) {
       const a = (i + (this.flightRandom() - .5) / 4) * 2 * Math.PI / (level * 1.5);
       this.delayed.push({x:x+Math.cos(a),y:y+Math.sin(a),damage,delay:2+Math.floor(this.flightRandom()*4)});
@@ -1017,7 +969,7 @@ export class Game {
       const power = rocket ? .5 : Math.max(.25, Math.min(.75, state.charging / this.rate));
       state.charging = 0;
       state.stock[slot]--;
-      state.cooldown = rocket && best >= 120 ? 3 : 12;
+      state.cooldown = interval(slot,best);
       if (rocket) this.sounds.push(560);
       const obstruction = this.wallDistance(p.x,p.y,ox,oy,1);
       const f: Flight = { kind: rocket ? 'rocket' : 'grenade', owner:this.team.indexOf(state),
@@ -1031,17 +983,15 @@ export class Game {
       return;
     }
     const uzi = slot === 2, shotgun = slot === 3, rail = slot === 10;
-    const range = rail ? (best >= 125 ? 15 : 10) : shotgun ? (best >= 35 ? 10.5 : 7)
-      : uzi && best >= 61 ? 100 : uzi && best >= 23 ? 12 : 8;
-    const damage = rail ? 100 : shotgun ? (best >= 56 ? 102 : 51)
-      : uzi ? (best >= 90 ? 140 : best >= 48 ? 70 : 35) : best >= 8 ? 52 : 26;
-    state.cooldown = rail ? (best >= 100 ? 2 : 5) : shotgun ? (best >= 43 ? 3 : 12) : uzi ? (best >= 13 ? 2 : 4) : 8;
+    const range = reach(slot,best);
+    const damage = strength(slot,best);
+    state.cooldown = interval(slot,best);
     if (slot !== 1) state.stock[slot]--;
     this.sounds.push(rail ? 559 : shotgun ? 561 : uzi ? 562 : 558);
 
     const angles = [0];
     if (shotgun) {
-      const wide = best >= 51 ? 2 : best >= 31 ? 1 : 0;
+      const wide = widthLevel(best);
       const step = 1.25 * (wide + 1);
       angles.push(-step, step);
       if (wide) angles.push(-2 * step, 2 * step);
@@ -1399,10 +1349,7 @@ export class Game {
             state.charging = 0;
           }
         } else {
-          const automatic = slot === 1 ? this.best >= 3 : slot === 2 ||
-            (slot === 3 && this.best >= 18) || (slot === 8 && this.best >= 59) ||
-            (slot === 10 && this.best >= 78);
-          if ((fire || (input.held && automatic)) && !state.cooldown)
+          if ((fire || (input.held && automatic(slot,this.best))) && !state.cooldown)
             this.fire(state, input.spread !== false);
         }
       }

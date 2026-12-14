@@ -2,6 +2,10 @@
 
 路径以 decompiled_clean/scripts/__Packages 与 src/remake 为基准。
 
+`npm run test:upgrades` 在本地 Ruffle 内存副本中逐次设置 ×1 至 ×126，调用原版 ApplyUpgrade_Weapon，检查十个槽位的激活标记和已激活项的容量、自动状态、间隔、范围、伤害、扩散与特效。第四、第七和第九槽另外读取物件升级标志。每次应用前将库存与冷却计数都设为 1，以便区分保留、补满和清零。无限库存只比较是否启用，不要求 TypeScript 使用相同哨兵值。
+
+对应代码见 `progression.ts`。原版按类的 IDCount 变化重算已生效的属性，首次获得该类的另一项升级也可能补满库存或清除冷却。重复达到同一倍率不会重复生效。独立版跨过节点时立即应用到两人，采样没有覆盖未选中槽位在自然对局中的延迟刷新时机，亦不验证碰撞与画面。采样 JSON 只写到 .local。
+
 |来源|目标|当前差异|
 |---|---|---|
 |CMain、World/CWorld|main.ts、core.ts Game.step|固定默认速度，补帧策略不同，无多页面流程|

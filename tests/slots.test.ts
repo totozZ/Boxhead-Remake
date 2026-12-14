@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { Actor, Game, capacity, slots, type Room } from '../src/remake/core';
+import { applyMilestones } from '../src/remake/progression';
 import { applySnapshot, snapshot } from '../src/remake/snapshot';
 
 const room: Room = {
@@ -221,4 +222,28 @@ it('drops a pending release when control is interrupted or the selected slot cha
   g.step({...idle,weapon:5});
   expect(g.flights).toHaveLength(0);
   expect(g.team[0].stock[5]).toBe(80);
+});
+
+it('reapplies owned flags for a new class upgrade, never for revisiting a multiplier', () => {
+  const g = new Game(arena,12,0,{coop:true});
+  applyMilestones(g.team,1,22);
+  const [a,b] = g.team;
+  a.weapon = 2;
+  b.weapon = 3;
+  for (const state of g.team) {
+    state.ammo = 7;
+    state.shells = 6;
+    state.cooldown = 2;
+  }
+  applyMilestones(g.team,22,23);
+  expect([a.ammo,b.ammo,a.shells,b.shells]).toEqual([200,200,6,6]);
+  expect([a.cooldown,b.cooldown]).toEqual([0,2]);
+  a.ammo = 1;
+  a.cooldown = 2;
+  applyMilestones(g.team,23,23);
+  expect([a.ammo,a.cooldown]).toEqual([1,2]);
+  applyMilestones(g.team,23,31);
+  a.stock[4] = 1;
+  applyMilestones(g.team,31,32);
+  expect(a.stock[4]).toBe(1);
 });

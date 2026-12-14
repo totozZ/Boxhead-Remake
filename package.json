@@ -19,6 +19,7 @@
     "bench:rooms": "node tests/rooms-bench.mjs",
     "bench:soak": "node tests/rooms-bench.mjs 8 10",
     "bench:routes": "node --experimental-transform-types tests/navigation-bench.mjs",
+    "test:upgrades": "python tools/reference/sample.py --upgrades && node --experimental-transform-types tests/upgrades-reference.mjs",
     "test:reference": "python tools/reference/sample.py && node --experimental-transform-types tests/reference.mjs",
     "replay": "node --experimental-transform-types tests/replay.mjs"
   },

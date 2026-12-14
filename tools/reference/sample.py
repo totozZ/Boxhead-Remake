@@ -1,6 +1,7 @@
 """Run the local SWF in Ruffle and sample player control calls, without writing a movie."""
 import hashlib
 import json
+import sys
 from pathlib import Path
 from struct import pack, unpack_from
 import zlib
@@ -45,7 +46,30 @@ def call(method, *args):
     return b"".join(map(push, reversed(args))) + push(len(args)) + get("this") + push(method) + b"\x52\x17"
 
 
-def probe():
+def inventory_probe(tick):
+    # Exercise the original setter and register/apply methods. The reference
+    # session does not attack. Seed a partial inventory to detect implicit refills.
+    table = "this.mWorld.mUpgrades"
+    code = assign("this.mWorld.mHud.mSilentMessages", push(1))
+    code += assign(table + ".mMultiplier", get(tick) + b"\x50")
+    code += push("SAMPLE|") + get(table + ".mMultiplier") + b"\x21"
+    for index in range(10):
+        entry = f"this.mWeaponList.{index}"
+        obj = entry + ".mThing"
+        partial = assign(obj + ".mAmmo", push(1)) + assign(obj + ".mFireRateCount", push(1))
+        apply = partial + get(obj) + push(1) + get(table) + push("ApplyUpgrade_Weapon") + b"\x52\x17"
+        code += get(entry + ".mActive") + b"\x12" + action(0x9d, pack("<h", len(apply))) + apply
+        for field in ["mActive", "mThing.mAmmo", "mThing.mTotalAmmo", "mThing.mAuto", "mThing.mFireRate",
+                      "mThing.mRange", "mThing.mDamage", "mThing.mWideShot",
+                      "mThing.mClusterExplode", "mThing.mBiggerBang", "mThing.mFireRateCount"]:
+            code += push("|") + b"\x21" + get(entry + "." + field) + b"\x21"
+    for name in ("Barrel", "Mine", "ChargePack"):
+        for flag in ("ClusterExplode", "BigBang", "BiggerBang"):
+            code += push("|") + b"\x21" + get(f"{table}.CThing_Object_{name}.{flag}") + b"\x21"
+    return code + b"\x26"
+
+
+def probe(upgrades):
     # Skip menus only. Keep the game's loading, world and movement functions.
     main = "_global.CMain.prototype"
     player = "_global.Thing.Creature.CThing_Creature_Player.prototype"
@@ -68,17 +92,21 @@ def probe():
             t = end
         body += assign("this.mControls." + key + ".IsDown", function(active + b"\x3e"))
     body += call("originalControl")
-    body += assign("this.samplePoint", push(0) + get("this") + push("GetWeaponPosition") + b"\x52")
-    body += push("SAMPLE|") + get(tick) + b"\x21"
-    for field in ["mPosition.mX", "mPosition.mY", "mAngle.mDirection", "mCurrentAnim",
-                  "mXSI_Animation.mCurrentFrameID", "mXSI_Animation.mFrameCount",
-                  "samplePoint.mX", "samplePoint.mY"]:
-        body += push("|") + b"\x21" + get("this." + field) + b"\x21"
-    body += b"\x26" + assign(tick, get(tick) + b"\x50")
+    if upgrades:
+        body += inventory_probe(tick)
+    else:
+        body += assign("this.samplePoint", push(0) + get("this") + push("GetWeaponPosition") + b"\x52")
+        body += push("SAMPLE|") + get(tick) + b"\x21"
+        for field in ["mPosition.mX", "mPosition.mY", "mAngle.mDirection", "mCurrentAnim",
+                      "mXSI_Animation.mCurrentFrameID", "mXSI_Animation.mFrameCount",
+                      "samplePoint.mX", "samplePoint.mY"]:
+            body += push("|") + b"\x21" + get("this." + field) + b"\x21"
+        body += b"\x26"
+    body += assign(tick, get(tick) + b"\x50")
     return script + assign(player + ".State_PlayerControl", function(body)) + push("PROBE") + b"\x26\0"
 
 
-def movie():
+def movie(upgrades):
     raw = (ROOT / "Boxhead_2Play.swf").read_bytes()
     if hashlib.sha256(raw).hexdigest() != "34ff145d96891ddea20278700c8b1fb6fd6273ca0e71b73d8bdf0df183fdbece":
         raise ValueError("Unexpected SWF revision")
@@ -89,7 +117,7 @@ def movie():
         tag, = unpack_from("<H", data, pos)
         if tag >> 6 == 1:
             if frame == 62:
-                code = probe()
+                code = probe(upgrades)
                 data = data[:pos] + pack("<HI", 12 * 64 + 63, len(code)) + code + data[pos:]
                 return b"FWS" + raw[3:4] + pack("<I", len(data) + 8) + data
             frame += 1
@@ -102,8 +130,8 @@ def movie():
     raise ValueError("Missing main timeline frame")
 
 
-def sample():
-    swf = movie()
+def sample(upgrades=False):
+    swf = movie(upgrades)
     html = """<body><script src="/ruffle.js"></script><script>
     const p = RufflePlayer.newest().createPlayer();
     document.body.appendChild(p);
@@ -135,11 +163,11 @@ def sample():
         page.wait_for_function("n => rows.length >= n", arg=count, timeout=60000)
         rows = page.evaluate("n => rows.slice(0,n)", count)
         browser.close()
-    out = ROOT / ".local/forest-reference.json"
+    out = ROOT / ".local" / ("upgrade-reference.json" if upgrades else "forest-reference.json")
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(dict(route=ROUTE, rows=rows)), encoding="utf8")
     print(out)
 
 
 if __name__ == "__main__":
-    sample()
+    sample("--upgrades" in sys.argv)
