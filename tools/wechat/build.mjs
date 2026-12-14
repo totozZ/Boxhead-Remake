@@ -1,13 +1,15 @@
 import { build } from 'vite';
-import { readFileSync, writeFileSync, copyFileSync, statSync, mkdirSync } from 'node:fs';
+import { readBundle } from '../extraction/bundle.ts';
+import { writeFileSync, statSync, mkdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 
 const root = '.local/web/remake-assets';
-const json = name => JSON.parse(readFileSync(join(root, name + '.json'), 'utf8'));
+const bundle = readBundle(root,'wechat');
+const json = name => JSON.parse(bundle.get(name + '.json').toString());
 const orientation = process.argv.includes('--landscape') ? 'landscape' : 'portrait';
 const outDir = '.local/wechat-' + orientation;
-const manifest = json('manifest');
+const {hashes, web, ...manifest} = json('manifest');
 const rooms = Array.from({ length: 18 }, (_, i) => json(i === 11 ? 'room' : 'room-' + (i+1)));
 const endpoint = new URL(process.env.WECHAT_SOCKET || 'ws://127.0.0.1:5174/play');
 if (!['ws:', 'wss:'].includes(endpoint.protocol) || endpoint.username || endpoint.password ||
@@ -25,7 +27,8 @@ const pack = gzipSync(JSON.stringify({ rooms, manifest, xsi: json('xsi') }), { l
 writeFileSync(join(outDir, 'assets/data.bin'), pack);
 let size = pack.length + statSync(join(outDir,'game.js')).size;
 for (const file of new Set(Object.values(manifest.files))) {
-  copyFileSync(join(root, file), join(outDir, 'assets', file));
-  size += statSync(join(root, file)).size;
+  const data = bundle.get(file);
+  writeFileSync(join(outDir, 'assets', file), data);
+  size += data.length;
 }
 console.log(outDir, 'game.js + local assets:', size, 'bytes');

@@ -3,6 +3,7 @@ import { createServer as https } from 'node:https';
 import { networkInterfaces } from 'node:os';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
+import { readBundle } from '../tools/extraction/bundle';
 import { attachRooms } from './rooms';
 import { discovery } from './discovery';
 import { privateIPv4, roomPort } from '../src/remake/lan';
@@ -25,12 +26,12 @@ const types: Record<string,string> = {
 };
 const files = new Map<string,Buffer>();
 files.set('/index.html', readFileSync(join(root,'index.html')));
-for (const dir of ['assets','remake-assets']) {
-  for (const entry of readdirSync(join(root,dir), {withFileTypes:true})) {
-    if (!entry.isFile() || !/^[\w.-]+$/.test(entry.name) || !types[extname(entry.name)]) continue;
-    files.set('/'+dir+'/'+entry.name, readFileSync(join(root,dir,entry.name)));
-  }
+for (const entry of readdirSync(join(root,'assets'), {withFileTypes:true})) {
+  if (!entry.isFile() || !/^[\w.-]+$/.test(entry.name) || !types[extname(entry.name)]) continue;
+  files.set('/assets/'+entry.name, readFileSync(join(root,'assets',entry.name)));
 }
+for (const [name,data] of readBundle(join(root,'remake-assets'),'web'))
+  files.set('/remake-assets/'+name,data);
 const maps = Array.from({length:18}, (_, i): Room => {
   const file = '/remake-assets/room' + (i === 11 ? '' : '-' + (i+1)) + '.json';
   const bytes = files.get(file);

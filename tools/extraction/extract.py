@@ -1,6 +1,6 @@
 """Local-only FFDec 26.2.1 extraction. Never execute decompiled ActionScript."""
 from pathlib import Path
-import json, re, shutil, subprocess
+import hashlib, json, re, shutil, subprocess
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -226,6 +226,13 @@ splats = [[int(item.get("characterId")), *rect(item.get("characterId"), [1,0,0,1
           for item in sprites["599"] if item.get("characterId")]
 assert [frame[0] for frame in splats] == [595, 596, 597, 598]
 save("xsi", dict(clips=clips, materials=materials, flash=flash, splats=splats))
-save("manifest", dict(symbols=names, files=files, room=125, rooms={n: int(v[0]) for n,v in levels.items()}, xsi=755,
+# Only files produced by this run belong to a build. Never enumerate the output
+# directory: earlier extractions may have left unrelated media in it.
+runtime = [*files.values(), "xsi.json", "room.json",
+           *(f"room-{i}.json" for i in range(1, 19) if i != 12)]
+web = [*(f"menu-{i}.png" for i in menu), *(f"portrait-{i}.png" for i in range(1, 5)),
+       *(f"preview-{i}.png" for i in range(1, 19))]
+hashes = {name: hashlib.sha256((OUT / name).read_bytes()).hexdigest() for name in runtime + web}
+save("manifest", dict(version=2, hashes=hashes, web=web, symbols=names, files=files, room=125, rooms={n: int(v[0]) for n,v in levels.items()}, xsi=755,
     animations={k: [len(v["frames"]),v["sequence"]] for k,v in clips.items()}))
 print(len(names), "symbols,", len(clips), "animations,", len(files), "media files")

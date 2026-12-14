@@ -39,6 +39,9 @@ try {
   assert.equal((await request(script)).status,200);
   assert.equal((await request('remake-assets/room.json')).status,200);
   assert.equal((await request('game.cjs')).status,404);
+  assert.equal((await request('remake-assets/547.wav')).status,404);
+  assert.equal((await request('remake-assets/preview-18.png')).status,200);
+  assert.equal((await request('remake-assets/642-2.png')).status,200);
   const lobbies = new Map();
   let compressedSeen = false;
   const decode = raw => {
