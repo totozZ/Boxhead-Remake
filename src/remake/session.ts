@@ -54,15 +54,15 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     if (!active || pausing || socket.readyState !== 1) return;
     const now = Date.now();
     if (pending && now - queuedAt > 480) pending = undefined;
-    const next = { x: value.x, y: value.y, held: !!value.held, fire: !!(value.fire || pending?.fire),
+    const next = { cancel: value.cancel || pending?.cancel || undefined, x: value.x, y: value.y, held: !!value.held, fire: !!(value.fire || pending?.fire),
       weapon: value.weapon ?? pending?.weapon };
     if (socket.bufferedAmount > 2048) {
-      if (!pending || value.fire || value.weapon) queuedAt = now;
+      if (!pending || value.fire || value.weapon || value.cancel) queuedAt = now;
       pending = next;
       return;
     }
     pending = undefined;
-    if (!next.fire && !next.weapon && previous && previous.x === next.x && previous.y === next.y &&
+    if (!next.cancel && !next.fire && !next.weapon && previous && previous.x === next.x && previous.y === next.y &&
         previous.held === next.held && now - lastSent < 160) return;
     send({ ...next, type: 'input', epoch, frame, seq: ++seq });
     previous = next;

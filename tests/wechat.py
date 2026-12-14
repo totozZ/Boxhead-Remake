@@ -284,6 +284,16 @@ with sync_playwright() as pw:
             web.locator("button").click()
             page.wait_for_function("'射击' in labels")
             web.wait_for_function("document.querySelector('output').textContent.includes('WAVE 20')")
+            for label in ['UZI 200','SHOTGUN 40','BARREL 20','GRENADE 20','WALL 5']:
+                page.evaluate("tap('切换');window.labels={}")
+                page.wait_for_function("v=>v in labels",arg=label)
+            page.evaluate("tap('射击');cb.TouchEnd({changedTouches:[{identifier:0}]})")
+            page.wait_for_function("'WALL 4' in labels")
+            web.wait_for_function("document.querySelector('#gun').textContent==='P1 WALL 4'")
+            web.keyboard.press('5')
+            web.wait_for_function("document.querySelector('#gun2').textContent==='P2 GRENADE 20'")
+            web.keyboard.press('/')
+            web.wait_for_function("document.querySelector('#gun2').textContent==='P2 GRENADE 19'")
             page.evaluate("tap('暂停')")
             page.wait_for_function("'准备继续' in labels")
             # Returning through a share card must never silently abandon a live seat.

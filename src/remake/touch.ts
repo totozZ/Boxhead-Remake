@@ -8,10 +8,12 @@ export class TouchInput {
   private y = 0;
   private pressed = false;
   private cycle = false;
+  private cancelled = false;
 
   begin(id: number, action: 'stick' | 'shoot' | 'cycle') {
     if (action === 'stick' && this.stick === undefined) this.stick = id;
     if (action === 'shoot' && this.trigger === undefined) {
+      this.cancelled = false;
       this.trigger = id;
       this.pressed = true;
     }
@@ -32,10 +34,11 @@ export class TouchInput {
     }
     if (id === this.trigger) {
       this.trigger = undefined;
-      if (cancelled) this.pressed = false;
+      if (cancelled) { this.pressed = false; this.cancelled = true; }
     }
   }
   clear() {
+    if (this.trigger !== undefined) this.cancelled = true;
     this.stick = this.trigger = undefined;
     this.x = this.y = 0;
     this.pressed = this.cycle = false;
@@ -44,6 +47,8 @@ export class TouchInput {
     const input = { x: this.x, y: this.y, held: this.trigger !== undefined,
       fire: this.pressed, cycle: this.cycle };
     this.pressed = this.cycle = false;
-    return input;
+    if (!this.cancelled) return input;
+    this.cancelled = false;
+    return { ...input, cancel: true };
   }
 }

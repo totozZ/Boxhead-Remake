@@ -31,7 +31,8 @@ images = [100, 102, 105, 106, 108, 140, 142, 144, 146, 148, 631, 614, 67, 69, 70
 previews = [int(t.get("characterId")) for t in sprites["496"] if t.get("depth") == "1"]
 assert len(previews) == 18 and all(str(i) in bounds for i in previews)
 menu = [10, 198, 208, 211, 214, 217]
-sounds = [548, 539, 540, 542, 543, 544, 545, 546, 551, 553, 554, 555, 558, 561, 562, 563, 564]
+images += [637, 642, 662, 667, 673, 679, 680, 580]
+sounds = [539, 540, 542, 543, 544, 545, 546, 548, 549, 550, 551, 552, 553, 554, 555, 557, 558, 559, 560, 561, 562, 563, 564]
 ffdec("-selectid", ",".join(map(str, images + sounds + menu + previews + [520, 590, 568, 660])), "-format",
       "sprite:png,shape:png,sound:wav", "-export", "sprite,shape,sound", TMP / "out", "Boxhead_2Play.swf")
 for index, shape in enumerate(previews, 1):
@@ -51,6 +52,14 @@ for i in images + sounds:
     src, = (TMP / "out").glob(pattern)
     files[str(i)] = f"{i}.{ext}"
     shutil.copyfile(src, OUT / files[str(i)])
+
+
+for symbol, count in [(580, 6), (637, 2), (642, 2)]:
+    for frame in range(2, count + 1):
+        key = f"{symbol}-{frame}"
+        files[key] = key + ".png"
+        src, = (TMP / "out").glob(f"sprites/DefineSprite_{symbol}_*/{frame}.png")
+        shutil.copyfile(src, OUT / files[key])
 
 
 for frame in range(1, 17):
@@ -185,7 +194,7 @@ def origin(frame):
 
 
 room["origins"] = {}
-for number, group in enumerate(["Handgun", "UZI", "Shotgun"], 1):
+for number, group in {1:"Handgun", 2:"UZI", 3:"Shotgun", 8:"Rocket", 10:"Railgun"}.items():
     for action in ["Stand", "Walk"]:
         clip = clips[f"Player_{group}_{action}"]
         directions = clip["frames"]
@@ -208,10 +217,10 @@ for number, config in levels.items():
 # Both flash clips use the same two local shapes. The AS renderer replaces
 # the parent transforms at runtime, preserving these local image origins.
 flash = {}
-for key, _ in placements("678"):
+for key, _ in [*placements("678"), *placements("681")]:
     shape, matrix = next(placements(key))
     flash[key] = rect(shape, matrix)[:2]
-assert set(flash) == {"675", "677"}
+assert set(flash) == {"675", "677", "679", "680"}
 # The four shape replacements in 599 inherit the identity matrix.
 splats = [[int(item.get("characterId")), *rect(item.get("characterId"), [1,0,0,1,0,0])[:2]]
           for item in sprites["599"] if item.get("characterId")]

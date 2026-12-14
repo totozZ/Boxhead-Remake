@@ -7,8 +7,8 @@ import { applySnapshot } from './snapshot';
 import { bindTouch } from './browser-touch';
 import { bindControls, keyName } from './controls';
 import { bindAudio, SoundMixer } from './audio';
-import { Game, difficulties, type PlayerState, type Slot, type GameOptions } from './core';
-import { browserSurface, characters, load, Renderer, upgrades } from './render';
+import { Game, readAmmo, upgrades, difficulties, type PlayerState, type Slot, type GameOptions } from './core';
+import { browserSurface, characters, load, Renderer } from './render';
 
 const panel = document.querySelector<HTMLElement>('#panel')!;
 const title = document.querySelector('strong')!;
@@ -347,6 +347,7 @@ async function boot() {
   let weapon2: Slot | undefined;
   function clear() {
     touch.clear();
+    for (const s of game.team) s.charging = 0;
     keys.clear();
     pressed.clear();
     fire = false;
@@ -446,9 +447,7 @@ async function boot() {
     }
     keys.add(k);
     pressed.add(k);
-    if (k === 'Digit1') weapon = 1;
-    if (k === 'Digit2') weapon = 2;
-    if (k === 'Digit3') weapon = 3;
+    if (/^Digit[0-9]$/.test(k)) weapon = (Number(k[5]) || 10) as Slot;
     if (k === p1.next_weapon) weapon = game.cycle(1, game.team[net?.index ?? 0]);
     if (k === p1.prev_weapon) weapon = game.cycle(-1, game.team[net?.index ?? 0]);
     if (k === p2.next_weapon || k === p2.prev_weapon) {
@@ -464,15 +463,14 @@ async function boot() {
   function readout(state: PlayerState) {
     if (!state.actor.hp) return !game.result && state.respawn
       ? '复活 ' + Math.max(0, state.respawn / game.rate).toFixed(1) + 's' : '倒地';
-    return state.weapon === 3 ? 'SHOTGUN ' + state.shells :
-      state.weapon === 2 ? 'UZI ' + state.ammo : 'PISTOL ∞';
+    return readAmmo(state);
   }
   function updateLegend() {
     const legend = (b: typeof p1) =>
       [b.up, b.left, b.down, b.right].map(keyName).join('') + ' ' + keyName(b.shoot) +
       ' 射击 ' + keyName(b.prev_weapon) + ' ' + keyName(b.next_weapon) + ' 切换';
     controls.textContent = (game.partner ? 'P1 ' : '') + legend(p1) +
-      (game.partner ? '　P2 ' : '　或 ') + legend(p2) + (game.partner ? '' : '　1–3 选槽') + '　P 暂停 R 重开';
+      (game.partner ? '　P2 ' : '　或 ') + legend(p2) + (game.partner ? '' : '　1–9/0 选槽') + '　P 暂停 R 重开';
   }
   function draw() {
     renderer.draw(game);
@@ -489,9 +487,8 @@ async function boot() {
       document.querySelector('#gun2')!.textContent = 'P2 ' + readout(game.partner);
     }
     document.querySelector('#gun')!.textContent = game.partner ? 'P1 ' + readout(game.team[0]) :
-      game.weapon === 3 ? 'SHOTGUN ' + game.shells :
-      game.weapon === 2
-        ? 'UZI ' + game.ammo
+      game.weapon !== 1
+        ? readAmmo(game.team[0])
         : 'PISTOL ' +
           (game.best >= 3 ? 'AUTO ' : '') +
           '∞' +
@@ -540,6 +537,7 @@ async function boot() {
             y: moving ? finger.y : coop ? +held(p1.down) - +held(p1.up) : down(p1.up, p2.up) ? -1 : +down(p1.down, p2.down),
             equalSpeed: equalSpeed.checked,
             spread: spread.checked,
+            cancel: finger.cancel,
             fire: fire || finger.fire,
             held: finger.held || (coop ? held(p1.shoot) : down(p2.shoot, p1.shoot)),
             weapon,

@@ -4,7 +4,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
-import { Game, type Input, type Room as MapData } from '../src/remake/core';
+import { Game, isSlot, type Input, type Room as MapData } from '../src/remake/core';
 import { snapshot, recordFloor, type FloorMarks } from '../src/remake/snapshot';
 import { isCharacter, type Character } from '../src/remake/characters';
 
@@ -64,6 +64,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
     // The game stays frozen until start increments epoch. Each ordered connection
     // needs the checkpoint once, including a replacement joining the same pause.
     let checkpoint: ReturnType<typeof snapshot> & { floorHistory: FloorMarks[] } | undefined;
+    for (const player of r.game?.team ?? []) player.charging = 0;
     const seconds = remaining(r);
     for (const s of r.seats) {
       s.input = idle();
@@ -182,8 +183,8 @@ export function attachRooms(server: Server, loadMap = localMap) {
         }
         seat.sequence = m.seq;
         seat.lastInput = Date.now();
-        seat.input = { x: m.x, y: m.y, fire: seat.input.fire || m.fire === true, held: m.held === true,
-          weapon: [1,2,3].includes(m.weapon) ? m.weapon : seat.input.weapon };
+        seat.input = { cancel: m.cancel === true || seat.input.cancel, x: m.x, y: m.y, fire: seat.input.fire || m.fire === true, held: m.held === true,
+          weapon: isSlot(m.weapon) ? m.weapon : seat.input.weapon };
       }
     });
     ws.on('close', () => {
@@ -212,7 +213,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
       const g = r.game;
       if (!g || r.finished || !r.seats.every(s => s.socket && s.ready)) continue;
       // A suspended phone can stop delivering input before its socket times out.
-      for (const s of r.seats) if (now - s.lastInput > 500) s.input = idle();
+      for (const s of r.seats) if (now - s.lastInput > 500) s.input = { ...idle(), cancel: true };
       const before = measure ? performance.now() : 0;
       // Current marks are already included in the checkpoint.
       recordFloor(r.floor, g);
@@ -224,6 +225,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
       const data = JSON.stringify({ type: 'state', epoch: r.epoch, frame: ++r.frame, state: snapshot(g) });
       let packed: Buffer | undefined;
       for (const s of r.seats) {
+        s.input.cancel = undefined;
         s.input.fire = false;
         s.input.weapon = undefined;
         if (s.socket!.bufferedAmount >= 131072) continue;

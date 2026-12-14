@@ -3,10 +3,10 @@ import { Actor, Game, PlayerState } from './core';
 // Only render state crosses the wire. Seeds, pathfinding and map data stay on the host.
 export function snapshot(g: Game) {
   const { ticks, score, best, multiplier, comboRatio, kills, wave, waveKills, waveTotal,
-    pickupMessage, team, pickups, sounds, awards, splats, rubble, blasts, fireballs } = g;
+    pickupMessage, team, pickups, sounds, awards, splats, rubble, blasts, fireballs, devices, flights, smoke } = g;
   return {
     ticks, score, best, multiplier, comboRatio, kills, wave, waveKills, waveTotal,
-    pickupMessage, team, pickups, sounds, awards, splats, rubble, blasts, fireballs,
+    pickupMessage, team, pickups, sounds, awards, splats, rubble, blasts, fireballs, devices, flights, smoke,
     barrels: [...g.barrels], walls: [...g.walls],
     enemies: g.enemies.map(a => [a.kind, a.x, a.y, a.hp, a.dir, a.action, a.frame, a.corpseTicks] as const),
   };

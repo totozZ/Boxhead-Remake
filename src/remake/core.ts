@@ -13,8 +13,59 @@ export type Room = {
   walls?: Pair[];
   solids: [number, number, number, number][];
 };
-export type Slot = 1 | 2 | 3;
+// CThing_Creature_Player: the tenth entry is bound to the zero key.
+export const slots = [1,2,3,4,5,6,7,8,9,10] as const;
+export type Slot = typeof slots[number];
+export const isSlot = (value: unknown): value is Slot => slots.includes(value as Slot);
+export const inventory = {
+  1:  ['PISTOL', '手枪', 1, 0, Infinity, Infinity],
+  2:  ['UZI', 'UZI', 5, 100, 17, 39],
+  3:  ['SHOTGUN', '霰弹枪', 10, 20, 21, 41],
+  4:  ['BARREL', '油桶', 15, 10, 26, 36],
+  5:  ['GRENADE', '手雷', 20, 20, 42, 52],
+  6:  ['WALL', '路障', 30, 5, 37, 53],
+  7:  ['MINE', '地雷', 40, 10, 54, 64],
+  8:  ['ROCKET', '火箭筒', 50, 20, 66, 85],
+  9:  ['CHARGE', '遥控炸药', 55, 10, 68, 76],
+  10: ['RAILGUN', '轨道炮', 70, 15, 80, 110],
+} as const;
+export function capacity(slot: Slot, best: number) {
+  const [, , , base, double, quad] = inventory[slot];
+  return base * (best >= quad ? 4 : best >= double ? 2 : 1);
+}
+export function readAmmo(state: PlayerState) {
+  return inventory[state.weapon][0] + ' ' + (state.weapon === 1 ? '∞' : state.stock[state.weapon]);
+}
+// Multipliers for the object (4, 7, 9) or its flying effect (5, 8).
+const effects = {
+  4: [Infinity, 32, 44], 5: [33, 45, 57], 7: [47, 58, 62],
+  8: [Infinity, 72, 105], 9: [63, 74, 95],
+} as const;
+export const upgrades: [number,string][] = [
+  [3, '手枪自动连发'], [8, '手枪双倍伤害'], [13, 'UZI 快速连发'],
+  [18, '霰弹枪自动连发'], [23, 'UZI 射程提升'], [31, '霰弹枪扩散'],
+  [35, '霰弹枪射程提升'], [43, '霰弹枪快速连发'],
+  [48, 'UZI 双倍伤害'], [51, '霰弹枪扩散增强'],
+  [56, '霰弹枪双倍伤害'], [59, '火箭筒自动连发'],
+  [61, 'UZI 超长射程'], [78, '轨道炮自动连发'],
+  [90, 'UZI 四倍伤害'], [100, '轨道炮快速连发'],
+  [120, '火箭筒快速连发'], [125, '轨道炮射程提升'],
+];
+for (const slot of slots.slice(1)) {
+  const [, name, start, , double, quad] = inventory[slot];
+  upgrades.push([start, '解锁' + (slot === 2 ? ' ' : '') + name],
+    [double, name + ' 双倍弹量'], [quad, name + ' 四倍弹量']);
+}
+for (const slot of [4,5,7,8,9] as const) {
+  const name = inventory[slot][1];
+  const [split, big, bigger] = effects[slot];
+  if (Number.isFinite(split)) upgrades.push([split, name + '分裂']);
+  upgrades.push([big, name + '爆炸增强'], [bigger, name + '爆炸再增强']);
+}
+upgrades.sort(([a],[b]) => a-b);
+
 export type Input = {
+  cancel?: boolean;
   x: number;
   y: number;
   fire: boolean;
@@ -138,10 +189,22 @@ function comboTicks(index: number, rate: number) {
   );
 }
 
+type Device = { slot: 7 | 9; owner: number; x: number; y: number; armed: boolean; timer: number };
+type Flight = {
+  kind: 'grenade' | 'cluster' | 'rocket';
+  owner: number; x: number; y: number; z: number;
+  dx: number; dy: number; dz: number; life: number; best: number;
+};
+
 export class PlayerState {
   weapon: Slot = 1;
-  ammo = 100;
-  shells = 20;
+  stock = [0,...slots.map(slot => capacity(slot, 1))];
+  get ammo() { return this.stock[2]; }
+  set ammo(value: number) { this.stock[2] = value; }
+  get shells() { return this.stock[3]; }
+  set shells(value: number) { this.stock[3] = value; }
+  charging = 0;
+  remote = false;
   shield = 0;
   deaths = 0;
   respawn = 0;
@@ -219,20 +282,16 @@ export class Game {
   set cooldown(value: PlayerState["cooldown"]) { this.team[0].cooldown = value; }
   get shot() { return this.team[0].shot; }
   set shot(value: PlayerState["shot"]) { this.team[0].shot = value; }
-  get ammoLimit() {
-    return this.best >= 39 ? 400 : this.best >= 17 ? 200 : 100;
-  }
-  get shellLimit() {
-    return this.best >= 41 ? 80 : this.best >= 21 ? 40 : 20;
-  }
+  get ammoLimit() { return capacity(2, this.best); }
+  get shellLimit() { return capacity(3, this.best); }
   available(slot: Slot, state = this.team[0]) {
-    return slot === 1 || (slot === 2 ? this.best >= 5 && state.ammo > 0
-      : this.best >= 10 && state.shells > 0);
+    return slot === 1 || (isSlot(slot) && this.best >= inventory[slot][2] &&
+      (state.stock[slot] > 0 || (slot === 9 && this.devices.some(d => d.slot === 9 && d.timer < 0 && d.owner === this.team.indexOf(state)))));
   }
   cycle(step: 1 | -1, state = this.team[0]): Slot {
     let slot = state.weapon;
     do {
-      slot = ((slot + step + 2) % 3 + 1) as Slot;
+      slot = ((slot + step + slots.length - 1) % slots.length + 1) as Slot;
     } while (!this.available(slot, state));
     return slot;
   }
@@ -257,6 +316,13 @@ export class Game {
   readonly rubble: Pair[] = [];
   readonly barrels = new Map<number, Pair>();
   blasts: { x: number; y: number; frame: number }[] = [];
+  devices: Device[] = [];
+  flights: Flight[] = [];
+  smoke: {x: number; y: number; dx: number; dy: number; life: number}[] = [];
+  private delayed: {x: number; y: number; damage: number; delay: number}[] = [];
+  private placedBarrels = new Set<number>();
+  private placement = new Map<Actor, number>();
+  private flightSeed = 0;
   private blocked = new Set<number>();
   private breach?: Float64Array;
   private readonly distance: Float64Array;
@@ -279,6 +345,7 @@ export class Game {
 
     if (!this.target) this.beginWave(this.difficulty.wave);
     this.effectSeed = seed ^ 0x6a09e667;
+    this.flightSeed = seed ^ 0x791c34;
     this.rewardSeed = seed;
     this.wallSoundSeed = seed;
     this.voiceSeed = seed ^ 0x243f6a88;
@@ -404,19 +471,21 @@ export class Game {
       this.walls.has(this.key(x, y))
     );
   }
-  private mapFree(x: number, y: number, r: number) {
+  private mapFree(x: number, y: number, r: number, escape?: number) {
+    const free = (a: number, b: number) => this.key(a, b) === escape || !this.wall(a,b);
     return (
       x >= 1 + r &&
       y >= 1 + r &&
       x <= this.room.size[0] - 1 - r &&
       y <= this.room.size[1] - 1 - r &&
-      !this.wall(x - r, y - r) &&
-      !this.wall(x + r, y - r) &&
-      !this.wall(x - r, y + r) &&
-      !this.wall(x + r, y + r)
+      free(x - r, y - r) &&
+      free(x + r, y - r) &&
+      free(x - r, y + r) &&
+      free(x + r, y + r)
     );
   }
   private move(dx: number, dy: number, p = this.player, impact = false) {
+    const escape = this.placement.get(p);
     const r = p.radius * (impact ? 1 : 0.85);
     let x = p.x + dx,
       y = p.y + dy;
@@ -440,9 +509,9 @@ export class Game {
         y = z.y + ((y - z.y) * gap) / dist;
         changed = true;
       }
-      if (!this.mapFree(x, y, r)) {
-        if (this.mapFree(x, p.y, r)) y = p.y;
-        else if (this.mapFree(p.x, y, r)) x = p.x;
+      if (!this.mapFree(x, y, r, escape)) {
+        if (this.mapFree(x, p.y, r, escape)) y = p.y;
+        else if (this.mapFree(p.x, y, r, escape)) x = p.x;
         else return;
         changed = true;
       }
@@ -450,6 +519,7 @@ export class Game {
     }
     p.x = x;
     p.y = y;
+    if (escape !== undefined && this.mapFree(x,y,r)) this.placement.delete(p);
   }
   private hurt(
     actor: Actor,
@@ -604,11 +674,11 @@ export class Game {
   }
   private setMultiplier(value: number) {
     this.multiplier = Math.max(1, Math.min(999, value));
-    const ammoLimit = this.ammoLimit, shellLimit = this.shellLimit;
-    this.best = Math.max(this.best, this.multiplier);
-    for (const state of this.team) {
-      if (this.ammoLimit > ammoLimit) state.ammo = this.ammoLimit;
-      if (this.shellLimit > shellLimit) state.shells = this.shellLimit;
+    const old = this.best;
+    this.best = Math.max(old, this.multiplier);
+    if (old !== this.best) for (const slot of slots) {
+      const limit = capacity(slot, this.best);
+      if (limit > capacity(slot, old)) for (const state of this.team) state.stock[slot] = limit;
     }
     this.decay = comboTicks(this.multiplier, this.rate);
   }
@@ -636,20 +706,21 @@ export class Game {
   private collect(state: PlayerState) {
     // RandomPickup scales the life weight by the sum of active non-pistol weights.
     // Keep reward draws independent of the spawn stream for deterministic replay.
-    const ammoWeight = this.best >= 5 ? (1 - state.ammo / this.ammoLimit) * 0.75 + 0.25 : 0;
-    const shellWeight = this.best >= 10 ? (1 - state.shells / this.shellLimit) * 0.75 + 0.25 : 0;
-    const lifeWeight = (1 - state.actor.hp / 200) * (ammoWeight + shellWeight);
+    let total = 0;
+    const weights: [Slot, number][] = [];
+    for (const slot of slots) {
+      if (slot === 1 || this.best < inventory[slot][2]) continue;
+      total += (1 - state.stock[slot] / capacity(slot, this.best)) * 0.75 + 0.25;
+      weights.push([slot, total]);
+    }
     this.rewardSeed = (Math.imul(1664525, this.rewardSeed) + 1013904223) >>> 0;
-    const roll = (this.rewardSeed / 2 ** 32) * (ammoWeight + shellWeight + lifeWeight);
-    if (roll < ammoWeight) {
-      state.ammo = this.ammoLimit;
-      if (state.weapon === 2) state.cooldown = 0;
-      this.pickupMessage = 'UZI 弹药已补满';
-    } else if (roll < ammoWeight + shellWeight) {
-      state.shells = this.shellLimit;
-      if (state.weapon === 3) state.cooldown = 0;
-      this.pickupMessage = '霰弹枪弹药已补满';
-    } else if (lifeWeight > 0) {
+    const roll = (this.rewardSeed / 2 ** 32) * (total + (1 - state.actor.hp / 200) * total);
+    const slot = weights.find(([,end]) => roll < end)?.[0];
+    if (slot) {
+      state.stock[slot] = capacity(slot, this.best);
+      if (state.weapon === slot) state.cooldown = 0;
+      this.pickupMessage = inventory[slot][1] + '弹药已补满';
+    } else if (total > 0) {
       state.actor.hp = 200;
       this.pickupMessage = '生命已补满';
     } else {
@@ -702,27 +773,177 @@ export class Game {
     if (changed) this.rebuildEdges();
   }
   private detonate(first: number) {
-    // Remove before propagating so overlapping chains visit each object once.
-    const pending = [first];
+    const point = this.barrels.get(first);
+    if (point) this.explode(...point, 0, first);
+  }
+  private explode(x: number, y: number, damage: number, first?: number) {
+    // Keep chain reactions iterative. Terrain only needs one rebuild per chain.
+    const pending: (number | undefined)[] = [first];
+    let changed = false;
     for (const id of pending) {
-      const point = this.barrels.get(id);
-      if (!point) continue;
-      this.barrels.delete(id);
-      const [x, y] = point;
+      if (id !== undefined) {
+        const point = this.barrels.get(id);
+        if (!point) continue;
+        this.barrels.delete(id);
+        damage = this.placedBarrels.delete(id) ? 150 : 100;
+        [x,y] = point;
+        this.extraEffects(4,x,y,damage,this.best,0);
+        changed = true;
+      }
+      const range = 2 + Math.max(0, damage - 100) * .005;
+      const amount = (d: number) => damage * (d <= range * .5 ? 1 : d <= range * .75 ? .75 : .5);
       this.blasts.push({ x, y, frame: 0 });
       this.sounds.push(548);
       for (const actor of [...this.team.map((s) => s.actor), ...this.enemies]) {
         const d = Math.hypot(actor.x - x, actor.y - y);
-        if (d <= 2) this.hurt(actor, x, y, d <= 1 ? 100 : d <= 1.5 ? 75 : 50, 'blast');
+        if (d <= range) this.hurt(actor, x, y, amount(d), 'blast');
       }
       for (const [key, wall] of this.walls) {
         const d = Math.hypot(wall.x - x, wall.y - y);
-        if (d <= 2) this.damageWall(key, d <= 1 ? 100 : d <= 1.5 ? 75 : 50);
+        if (d <= range) this.damageWall(key, amount(d));
       }
       for (const [next, [a, b]] of this.barrels)
-        if (Math.hypot(a - x, b - y) <= 2) pending.push(next);
+        if (Math.hypot(a - x, b - y) <= range) pending.push(next);
     }
-    this.rebuildEdges();
+    if (changed) this.rebuildEdges();
+  }
+  private place(state: PlayerState, slot: 4 | 6 | 7 | 9) {
+    const owner = this.team.indexOf(state), p = state.actor;
+    if (slot === 9 && state.remote) {
+      state.remote = false;
+      for (const d of this.devices) {
+        if (d.slot !== 9 || d.owner !== owner || d.timer >= 0) continue;
+        d.timer = this.rate / 10;
+        this.sounds.push(550);
+      }
+      return;
+    }
+    const x = Math.floor(p.x) + .5, y = Math.floor(p.y) + .5;
+    const id = this.key(x,y);
+    if (this.wall(x,y) || this.devices.some(d => d.x === x && d.y === y) ||
+        [...this.enemies,...this.team.map(s => s.actor)].some(a =>
+          a !== p && a.hp > 0 && this.key(a.x,a.y) === id)) return;
+    if (slot === 4 || slot === 6) {
+      if (this.placement.has(p)) return;
+      // Reject a fully enclosed placement: the owner must have an exit.
+      if (![0,2,4,6].some(i => this.mapFree(x+directions[i][0],y+directions[i][1],p.radius))) return;
+      // MimicItem uses the actor cell. Let its occupant exit once, without
+      // granting passage through adjacent obstacles or allowing re-entry.
+      this.placement.set(p,id);
+      if (slot === 4) {
+        this.barrels.set(id,[x,y]);
+        this.placedBarrels.add(id);
+      } else this.walls.set(id,{x,y,hp:1000,fade:5});
+      this.rebuildEdges();
+      this.sounds.push(549);
+    } else {
+      this.devices.push({slot, owner, x, y, armed: !this.target, timer: -1});
+      state.remote = slot === 9;
+      this.sounds.push(557);
+    }
+    state.stock[slot]--;
+    state.cooldown = 1;
+  }
+  private advanceDevices() {
+    if (!this.devices.length) return;
+    const actors = this.target ? this.team.map(s => s.actor) : this.enemies;
+    this.devices = this.devices.filter(d => {
+      if (d.timer < 0) {
+        if (d.slot === 9) return true;
+        const occupied = actors.some(a => a.hp > 0 && this.key(a.x,a.y) === this.key(d.x,d.y));
+        if (!occupied) d.armed = true;
+        if (!occupied || !d.armed) return true;
+        this.sounds.push(550);
+        d.timer = this.rate * 2;
+      }
+      if (--d.timer >= 0) return true;
+      const damage = d.slot === 9 ? 150 : 100;
+      this.extraEffects(d.slot,d.x,d.y,damage,this.best,d.owner);
+      this.explode(d.x,d.y,damage);
+      return false;
+    });
+  }
+  private flightRandom() {
+    this.flightSeed = (Math.imul(1664525, this.flightSeed) + 1013904223) >>> 0;
+    return this.flightSeed / 2 ** 32;
+  }
+  private burst(f: Flight) {
+    const {x,y,best,owner} = f;
+    const rocket = f.kind === 'rocket';
+    const damage = rocket ? 250 : 150;
+    this.explode(x,y,damage);
+    if (f.kind !== 'cluster') this.extraEffects(rocket ? 8 : 5,x,y,damage,best,owner);
+  }
+  private extraEffects(slot: keyof typeof effects, x: number, y: number, damage: number,
+    best: number, owner: number) {
+    const [split,big,bigger] = effects[slot];
+    if (best >= split) for (let i = 0; i < 4; i++) {
+      const a = (i + (this.flightRandom() - .5) / 2) * Math.PI / 2;
+      const life = 16 + Math.floor(this.flightRandom() * 8);
+      const speed = .05 + this.flightRandom() * .05;
+      this.flights.push({kind:'cluster',owner,x,y,z:0,dx:Math.cos(a)*speed,dy:Math.sin(a)*speed,
+        dz:.5,life,best:0});
+    }
+    const level = best >= bigger ? 2 : best >= big ? 1 : 0;
+    for (let i = 0; i < level * 1.5; i++) {
+      const a = (i + (this.flightRandom() - .5) / 4) * 2 * Math.PI / (level * 1.5);
+      this.delayed.push({x:x+Math.cos(a),y:y+Math.sin(a),damage,delay:2+Math.floor(this.flightRandom()*4)});
+    }
+  }
+  private advanceFlights() {
+    if (this.smoke.length) this.smoke = this.smoke.filter(s => {
+      s.x += s.dx *= 1.2;
+      s.y += s.dy *= 1.2;
+      return --s.life > 0;
+    });
+    if (this.delayed.length) {
+      const pending = this.delayed;
+      this.delayed = [];
+      for (const b of pending) {
+        if (--b.delay > 0) this.delayed.push(b);
+        else this.explode(b.x,b.y,b.damage);
+      }
+    }
+    if (!this.flights.length) return;
+    const moving = this.flights;
+    this.flights = [];
+    for (const f of moving) {
+      if (f.kind === 'rocket') {
+        if (this.flightRandom() < .5) {
+          const scale = -.5 / Math.hypot(f.dx,f.dy);
+          this.smoke.push({x:f.x,y:f.y,dx:f.dx*scale,dy:f.dy*scale,life:6});
+        }
+        f.dx *= 1.1;
+        f.dy *= 1.1;
+        const speed = Math.hypot(f.dx,f.dy);
+        const trace = this.trace(this.team[f.owner].actor,0,0,f.dx/speed,f.dy/speed,speed,false,f);
+        [f.x,f.y] = trace.end;
+        if (trace.hit || Number.isFinite(trace.wall)) { this.burst(f); continue; }
+      } else {
+        let bounce = false;
+        f.dz -= .06;
+        if (f.z + f.dz < 0) {
+          f.dz = Math.abs(f.dz) <= .06 ? 0 : Math.abs(f.dz) * .5;
+          f.dx *= .5;
+          f.dy *= .5;
+          f.z = 0;
+          bounce = true;
+        }
+        const blockX = this.wall(f.x+f.dx,f.y), blockY = this.wall(f.x,f.y+f.dy);
+        const corner = !blockX && !blockY && this.wall(f.x+f.dx,f.y+f.dy);
+        if (blockX || blockY || corner) {
+          f.dx *= blockX || corner ? -.25 : .25;
+          f.dy *= blockY || corner ? -.25 : .25;
+          bounce = true;
+        }
+        if (bounce && Math.hypot(f.dx,f.dy,f.dz) > .06) this.sounds.push(552);
+        f.x += f.dx;
+        f.y += f.dy;
+        f.z += f.dz;
+      }
+      if (--f.life <= 0) this.burst(f);
+      else this.flights.push(f);
+    }
   }
   // Traverse grid boundaries, checking both incident cells at a corner.
   private wallDistance(
@@ -775,7 +996,7 @@ export class Game {
     const length = Math.hypot(u, v);
     let dx = u / length,
       dy = v / length;
-    if (spread && state.weapon !== 3) {
+    if (spread && (state.weapon === 1 || state.weapon === 2)) {
       // Draw exactly once per fired shot, independently of spawns and effects.
       this.spreadSeed =
         (Math.imul(1664525, this.spreadSeed) + 1013904223) >>> 0;
@@ -790,15 +1011,33 @@ export class Game {
     const startX = p.x + ox,
       startY = p.y + oy;
     const slot = state.weapon, best = this.best;
-    const uzi = slot === 2, shotgun = slot === 3;
-    const range = shotgun ? (best >= 35 ? 10.5 : 7)
+    if (slot === 4 || slot === 6 || slot === 7 || slot === 9) return this.place(state,slot);
+    if (slot === 5 || slot === 8) {
+      const rocket = slot === 8;
+      const power = rocket ? .5 : Math.max(.25, Math.min(.75, state.charging / this.rate));
+      state.charging = 0;
+      state.stock[slot]--;
+      state.cooldown = rocket && best >= 120 ? 3 : 12;
+      if (rocket) this.sounds.push(560);
+      const obstruction = this.wallDistance(p.x,p.y,ox,oy,1);
+      const f: Flight = { kind: rocket ? 'rocket' : 'grenade', owner:this.team.indexOf(state),
+        x:startX,y:startY,z:rocket ? 1 : 1.25,dx:dx*power,dy:dy*power,dz:rocket ? 0 : power*.5,
+        life:rocket ? 100 : 60,best };
+      if (rocket && Number.isFinite(obstruction)) {
+        f.x = p.x + ox * obstruction;
+        f.y = p.y + oy * obstruction;
+        this.burst(f);
+      } else this.flights.push(f);
+      return;
+    }
+    const uzi = slot === 2, shotgun = slot === 3, rail = slot === 10;
+    const range = rail ? (best >= 125 ? 15 : 10) : shotgun ? (best >= 35 ? 10.5 : 7)
       : uzi && best >= 61 ? 100 : uzi && best >= 23 ? 12 : 8;
-    const damage = shotgun ? (best >= 56 ? 102 : 51)
+    const damage = rail ? 100 : shotgun ? (best >= 56 ? 102 : 51)
       : uzi ? (best >= 90 ? 140 : best >= 48 ? 70 : 35) : best >= 8 ? 52 : 26;
-    state.cooldown = shotgun ? (best >= 43 ? 3 : 12) : uzi ? (best >= 13 ? 2 : 4) : 8;
-    if (uzi) state.ammo--;
-    if (shotgun) state.shells--;
-    this.sounds.push(shotgun ? 561 : uzi ? 562 : 558);
+    state.cooldown = rail ? (best >= 100 ? 2 : 5) : shotgun ? (best >= 43 ? 3 : 12) : uzi ? (best >= 13 ? 2 : 4) : 8;
+    if (slot !== 1) state.stock[slot]--;
+    this.sounds.push(rail ? 559 : shotgun ? 561 : uzi ? 562 : 558);
 
     const angles = [0];
     if (shotgun) {
@@ -811,9 +1050,10 @@ export class Game {
     const traces = angles.map((angle) => {
       const a = (angle * Math.PI) / 180;
       return this.trace(p, ox, oy, dx * Math.cos(a) - dy * Math.sin(a),
-        dy * Math.cos(a) + dx * Math.sin(a), range);
+        dy * Math.cos(a) + dx * Math.sin(a), range, rail);
     });
-    for (const { hit, object, wall } of traces) {
+    for (const { hit, object, wall, pierced } of traces) {
+      if (pierced) for (const actor of pierced) this.hurt(actor, startX, startY, damage);
       if (hit) this.hurt(hit, startX, startY, damage);
       else if (this.barrels.has(object)) this.detonate(object);
       else if (Number.isFinite(wall)) {
@@ -838,12 +1078,14 @@ export class Game {
       until: this.ticks + 2,
     };
   }
-  private trace(p: Actor, ox: number, oy: number, dx: number, dy: number, range: number) {
-    const startX = p.x + ox, startY = p.y + oy;
+  private trace(p: Actor, ox: number, oy: number, dx: number, dy: number, range: number,
+    pierce = false, origin: {x:number; y:number} = p) {
+    const startX = origin.x + ox, startY = origin.y + oy;
+    const pierced: Actor[] | undefined = pierce ? [] : undefined;
     // A muzzle beyond a thin corner must not bypass the blocking cell.
     let object = -1;
     const remember = (id: number) => { object = id; };
-    const obstruction = this.wallDistance(p.x, p.y, ox, oy, 1, remember);
+    const obstruction = this.wallDistance(origin.x, origin.y, ox, oy, 1, remember);
     const wall = Number.isFinite(obstruction)
       ? 0
       : this.wallDistance(startX, startY, dx, dy, range, remember);
@@ -862,18 +1104,19 @@ export class Game {
       const half = Math.sqrt(chord);
       if (along + half < 0) continue;
       const entry = Math.max(0, along - half);
-      if (entry < distance) {
+      if (entry < distance && pierced) pierced.push(z);
+      else if (entry < distance) {
         hit = z;
         distance = entry;
       }
     }
     const x = Number.isFinite(obstruction)
-      ? p.x + ox * obstruction
+      ? origin.x + ox * obstruction
       : startX + dx * distance;
     const y = Number.isFinite(obstruction)
-      ? p.y + oy * obstruction
+      ? origin.y + oy * obstruction
       : startY + dy * distance;
-    return { hit, object, wall, end: [x, y] as Pair };
+    return { hit, object, wall, pierced, end: [x, y] as Pair };
   }
   private devilAttack(z: Actor, speed: number, p: Actor) {
     if (z.action === 'Devil_Attack') {
@@ -1107,6 +1350,7 @@ export class Game {
   private control(state: PlayerState, input: Input) {
     const p = state.actor;
     const { x, y, fire } = input;
+    if (input.cancel || p.impact || p.wait > 0) state.charging = 0;
     if (state.shot && state.shot.until <= this.ticks) state.shot = undefined;
     if (state.shield > 0) state.shield--;
     if (!this.advanceImpact(p)) {
@@ -1142,15 +1386,33 @@ export class Game {
             ? 0
             : (p.frame + 0.32) % period;
         p.action = action;
-        const automatic = state.weapon === 3 ? this.best >= 18 : this.best >= 3;
-        if ((fire || (input.held && automatic)) && !state.cooldown)
-          this.fire(state, input.spread !== false);
+        const slot = state.weapon;
+        if (previousWeapon !== slot) {
+          state.charging = state.cooldown = 0;
+          state.remote = slot === 9 && state.stock[9] === 0;
+        }
+        if (slot === 5) {
+          if (input.cancel) return;
+          if (input.held && (fire || state.charging)) state.charging++;
+          else if (!input.held && (fire || state.charging)) {
+            if (!state.cooldown) this.fire(state,false);
+            state.charging = 0;
+          }
+        } else {
+          const automatic = slot === 1 ? this.best >= 3 : slot === 2 ||
+            (slot === 3 && this.best >= 18) || (slot === 8 && this.best >= 59) ||
+            (slot === 10 && this.best >= 78);
+          if ((fire || (input.held && automatic)) && !state.cooldown)
+            this.fire(state, input.spread !== false);
+        }
       }
     }
   }
   private fallen(state: PlayerState) {
     const p = state.actor;
     state.shot = undefined;
+    this.placement.delete(p);
+    state.charging = 0;
     if (p.action !== 'Dead') {
       this.splat(p);
       p.animate('Dying', 0.34);
@@ -1170,8 +1432,9 @@ export class Game {
     p.animate('Stand', 0);
     state.shield = this.target ? 25 : 125;
     state.weapon = 1;
-    state.ammo = this.ammoLimit;
-    state.shells = this.shellLimit;
+    for (const slot of slots) state.stock[slot] = capacity(slot, this.best);
+    state.charging = 0;
+    state.remote = false;
     state.cooldown = 0;
   }
   step(input: Input, second: Input = { x: 0, y: 0, fire: false }) {
@@ -1194,6 +1457,8 @@ export class Game {
       else this.control(state, state === this.partner ? second : input);
     }
     if (this.multikill && this.multikillTimer-- < 0) this.multikill = 0;
+    this.advanceDevices();
+    this.advanceFlights();
     this.updatePickups();
     if (this.target) return;
     this.updateWave();

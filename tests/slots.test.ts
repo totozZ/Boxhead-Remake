@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { Actor, Game, type Room } from '../src/remake/core';
+import { Actor, Game, capacity, slots, type Room } from '../src/remake/core';
+import { applySnapshot, snapshot } from '../src/remake/snapshot';
 
 const room: Room = {
   size: [50, 50], start: [20.5, 20.5], solids: [], spawn: [[0, 0]],
@@ -62,4 +63,162 @@ it('can replenish an empty third slot from a pickup', () => {
   g.step(idle);
   expect(g.shells).toBe(40);
   expect(g.sounds).toContain(551);
+});
+
+const arena = { ...room, partners: [[26.5,20.5] as [number, number]] };
+const duel = () => new Game(arena, 12, 0, { duel: 5 });
+const press = { ...idle, fire: true };
+
+it('locks each slot until its exact threshold and skips depleted stock in either direction', () => {
+  const g = new Game(room);
+  const levels = [1,5,10,15,20,30,40,50,55,70];
+  for (const slot of slots.slice(1)) {
+    g.best = levels[slot-1]-1;
+    expect(g.available(slot)).toBe(false);
+    g.best++;
+    expect(g.available(slot)).toBe(true);
+    expect(g.cycle(-1)).toBe(slot);
+  }
+  g.team[0].stock[10] = 0;
+  expect(g.cycle(-1)).toBe(9);
+  g.weapon = 9;
+  expect(g.cycle(1)).toBe(1);
+});
+
+it('applies all capacity thresholds and initializes both inventories separately', () => {
+  const g = duel();
+  const doubles = [17,21,26,42,37,54,66,68,80];
+  const quads = [39,41,36,52,53,64,85,76,110];
+  expect(g.team[0].stock.slice(2)).toEqual([400,80,40,80,20,40,80,40,60]);
+  expect(g.team[1].stock).not.toBe(g.team[0].stock);
+  for (const slot of slots.slice(1)) {
+    for (const level of [doubles[slot-2],quads[slot-2]])
+      expect(capacity(slot,level)).toBe(2*capacity(slot,level-1));
+  }
+});
+
+it.each([4,6] as const)('permits one exit from slot %i and prevents stacking and re-entry', slot => {
+  const g = duel();
+  const old = g.team[0].stock[slot];
+  g.step({...press,weapon:slot});
+  g.step(press);
+  expect(g.team[0].stock[slot]).toBe(old-1);
+  expect(g.barrels.size+g.walls.size).toBe(1);
+  for (let i=0;i<14;i++) g.step({...idle,x:-1});
+  expect(g.player.x).toBeLessThan(19);
+  for (let i=0;i<20;i++) g.step({...idle,x:1});
+  expect(g.player.x).toBeLessThan(20);
+  g.step({...press,weapon:1,spread:false});
+  if (slot === 4) {
+    expect(g.barrels.size).toBe(0);
+    expect(g.blasts).toHaveLength(1);
+    for (let i=0;i<6;i++) g.step(idle);
+    expect(g.blasts).toHaveLength(4);
+  } else expect([...g.walls.values()][0].hp).toBe(948);
+});
+
+it('cancels a hold, launches only on release and cleans up children without recursion', () => {
+  const g = duel();
+  g.step({...press,weapon:5,held:true});
+  g.step({...idle,cancel:true});
+  expect(g.flights).toHaveLength(0);
+  g.step({...press,held:true});
+  for(let i=0;i<22;i++) g.step({...idle,held:true});
+  expect(g.team[0].stock[5]).toBe(80);
+  g.step(idle);
+  expect(g.flights[0]).toMatchObject({dx:.75,life:59});
+  expect(g.team[0].stock[5]).toBe(79);
+  for(let i=0;i<59;i++) g.step(idle);
+  expect(g.flights.map(f=>f.kind)).toEqual(Array(4).fill('cluster'));
+  expect(g.blasts).toHaveLength(1);
+  for(let i=0;i<35;i++) g.step(idle);
+  expect(g.flights).toHaveLength(0);
+  expect(g.blasts).toHaveLength(0);
+});
+
+it('waits for the duel cell to be vacant before starting the countdown on re-entry', () => {
+  const g = duel();
+  g.step({...press,weapon:7});
+  expect(g.devices[0].armed).toBe(false);
+  for(let i=0;i<6;i++) g.step({...idle,x:-1});
+  expect(g.devices[0].armed).toBe(true);
+  for(let i=0;i<3;i++) g.step({...idle,x:1});
+  expect(g.sounds).toContain(550);
+  for(let i=0;i<49;i++) g.step(idle);
+  expect(g.devices).toHaveLength(1);
+  g.step(idle);
+  expect(g.devices).toHaveLength(0);
+  expect(g.flights).toHaveLength(4);
+});
+
+it('retains the last remote action and only consumes devices belonging to that seat', () => {
+  const g = duel();
+  g.team[0].stock[9] = 1;
+  g.step({...press,weapon:9},{...press,weapon:9});
+  expect(g.available(9)).toBe(true);
+  g.step(idle);
+  g.step(press);
+  expect(g.sounds).toContain(550);
+  expect(g.blasts).toHaveLength(0);
+  g.step(idle);
+  g.step(idle);
+  expect(g.devices.map(d=>d.owner)).toEqual([1]);
+  expect(g.blasts).toHaveLength(1);
+  expect(g.available(9)).toBe(false);
+});
+
+it('sweeps moving effects into walls and restores transient state across the wire', () => {
+  const g = new Game({...arena,solids:[[24,19,25,22]]},12,0,{duel:5});
+  g.step({...press,weapon:8},{...press,weapon:7});
+  expect(g.flights[0].x).toBeCloseTo(21.05);
+  const copy = duel();
+  applySnapshot(copy,JSON.parse(JSON.stringify(snapshot(g))));
+  expect(copy.flights).toEqual(g.flights);
+  expect(copy.devices).toEqual(g.devices);
+  expect(copy.team[0].stock[8]).toBe(79);
+  expect(copy.team[1].stock[7]).toBe(39);
+  for(let i=0;i<5;i++) g.step(idle);
+  expect(g.blasts[0].x).toBeCloseTo(24);
+  expect(g.flights).toHaveLength(0);
+});
+
+it('hits multiple actors before a wall and no actors behind it', () => {
+  const g = new Game({...room,solids:[[33,20,34,21]]});
+  g.best = 125;
+  const targets = [23,32,35].map(x=>new Actor(x,20.5));
+  g.enemies.push(...targets);
+  g.step({...press,weapon:10});
+  expect(targets.map(t=>t.hp)).toEqual([0,0,100]);
+  expect(g.shot?.endX).toBe(33);
+  expect(g.cooldown).toBe(2);
+  g.step({...idle,held:true});
+  g.step({...idle,held:true});
+  expect(g.team[0].stock[10]).toBe(13);
+});
+
+it('refills each depleted slot without changing the other player or choosing a locked item', () => {
+  const found = new Set<number>();
+  for (let seed = 0; seed < 2700 && found.size < 9; seed += 70) {
+    const g = new Game({...arena, pickups:[arena.start]},seed,0,{duel:5});
+    g.team[0].stock.fill(0);
+    const other = g.team[1].stock.slice();
+    g.step(idle);
+    expect(g.team[1].stock).toEqual(other);
+    const slot = slots.find(slot => g.team[0].stock[slot] > 0)!;
+    expect(g.team[0].stock[slot]).toBe(capacity(slot,200));
+    found.add(slot);
+  }
+  expect([...found].sort((a,b)=>a-b)).toEqual(slots.slice(1));
+});
+
+it('drops a pending release when control is interrupted or the selected slot changes', () => {
+  const g = duel();
+  g.step({...press,weapon:5,held:true});
+  g.player.wait = 2;
+  for (let i = 0; i < 3; i++) g.step(idle);
+  g.step({...press,weapon:5,held:true});
+  g.step({...idle,weapon:6});
+  g.step({...idle,weapon:5});
+  expect(g.flights).toHaveLength(0);
+  expect(g.team[0].stock[5]).toBe(80);
 });

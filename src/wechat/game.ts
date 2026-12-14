@@ -1,4 +1,5 @@
 import { gunzipSync, strFromU8 } from 'fflate';
+import { readAmmo } from '../remake/core';
 import { session } from '../remake/session';
 import { FrameMeter } from '../remake/frame-meter';
 import { clipVolume } from '../remake/audio';
@@ -168,7 +169,7 @@ function draw() {
   c.drawImage(scene.canvas,x,y,size,size*.75);
   const me = game.team[net?.index ?? 0];
   text((net ? 'P' + (net.index+1) + '   ' : '') + 'HP ' + Math.ceil(me.actor.hp) + '     WAVE ' + game.wave + '     ' + game.score + '  ×' + game.multiplier,cx,13);
-  text(['','PISTOL ∞','UZI ' + me.ammo,'SHOTGUN ' + me.shells][me.weapon], cx,bottom+18,16,'#ffc354');
+  text(readAmmo(me), cx,bottom+18,16,'#ffc354');
   if (running) {
     menuScale = 1;
     const radius = Math.min(62, width*.078 + (wide ? 0 : 27));

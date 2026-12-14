@@ -3,11 +3,16 @@ import { flashPosition } from '../src/remake/render.ts';
 import xsi from '../.local/web/remake-assets/xsi.json' with { type: 'json' };
 import { forestInput, oldInput } from './forest-input.ts';
 import assert from 'node:assert/strict';
-import { Game } from '../src/remake/core.ts';
+import { Game, upgrades } from '../src/remake/core.ts';
 import room from '../.local/web/remake-assets/room.json' with { type: 'json' };
 
 const idle = { x: 0, y: 0, fire: false };
 assert.ok(room.origins);
+// Cover both weapon and placed-object upgrades in the supplied AS table.
+const source = readFileSync(new URL('../decompiled_clean/scripts/__Packages/World/CUpgrades.as', import.meta.url),'utf8');
+const thresholds = [...source.matchAll(/this[.]AddToMultipliers[(](\d+),/g)].map(m => Number(m[1]));
+assert.equal(thresholds.length, 58);
+assert.deepEqual(upgrades.map(([level]) => level), thresholds);
 for (const [input, death, kills] of [
   [() => idle, 859, 0],
   [(i) => oldInput(i, true), 1143, 5],
@@ -92,10 +97,10 @@ assert.equal(
 // Compare projected positions with independent polygon markers in the SWF.
 let largestError = 0,
   checked = 0;
-for (const weapon of [1, 2, 3]) {
+for (const weapon of [1, 2, 3, 8, 10]) {
   for (const action of ['Stand', 'Walk']) {
     const clip =
-      xsi.clips[['', 'Player_Handgun_', 'Player_UZI_', 'Player_Shotgun_'][weapon] + action];
+      xsi.clips[{1:'Player_Handgun_',2:'Player_UZI_',3:'Player_Shotgun_',8:'Player_Rocket_',10:'Player_Railgun_'}[weapon] + action];
     for (const [index, frames] of clip.frames.entries()) {
       for (const [frame, raw] of clip.sequence.entries()) {
         const [x, y] = flashPosition(xsi.clips, {
@@ -120,7 +125,7 @@ for (const weapon of [1, 2, 3]) {
     }
   }
 }
-assert.equal(checked, 240);
+assert.equal(checked, 400);
 assert.ok(largestError < 0.5);
 console.log(
   'XSI flash positions:',
