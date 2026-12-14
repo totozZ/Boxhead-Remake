@@ -18,6 +18,7 @@
     "build:remake": "tsc && vite build --config vite.remake.ts && npm run build:server",
     "bench:rooms": "node tests/rooms-bench.mjs",
     "bench:soak": "node tests/rooms-bench.mjs 8 10",
+    "bench:crowd": "node --experimental-transform-types tests/crowd-bench.mjs",
     "bench:routes": "node --experimental-transform-types tests/navigation-bench.mjs",
     "test:bundles": "node tests/bundles.mjs",
     "test:upgrades": "python tools/reference/sample.py --upgrades && node --experimental-transform-types tests/upgrades-reference.mjs",

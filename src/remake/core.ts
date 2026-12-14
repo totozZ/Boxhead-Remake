@@ -283,6 +283,7 @@ export class Game {
   private breach?: Float64Array;
   private readonly distance: Float64Array;
   private readonly neighbors: Int32Array;
+  private readonly reserved: Int32Array;
   private readonly queue: Int32Array;
   private goal = -1;
   private secondGoal = -1;
@@ -333,6 +334,7 @@ export class Game {
     const cells = width * height;
     this.distance = new Float64Array(cells);
     this.queue = new Int32Array(cells);
+    this.reserved = new Int32Array(cells);
     this.neighbors = new Int32Array(cells * directions.length).fill(-1);
     this.rebuildEdges();
   }
@@ -778,6 +780,9 @@ export class Game {
           a !== p && a.hp > 0 && this.key(a.x,a.y) === id)) return;
     if (slot === 4 || slot === 6) {
       if (this.placement.has(p)) return;
+      // A neighbour may straddle the boundary without occupying the centre cell.
+      if (this.team.some(({actor:a}) => a !== p && a.hp > 0 &&
+          Math.abs(a.x-x) < .5+a.radius && Math.abs(a.y-y) < .5+a.radius)) return;
       // Reject a fully enclosed placement: the owner must have an exit.
       if (![0,2,4,6].some(i => this.mapFree(x+directions[i][0],y+directions[i][1],p.radius))) return;
       // MimicItem uses the actor cell. Let its occupant exit once, without
@@ -788,6 +793,14 @@ export class Game {
         this.placedBarrels.add(id);
       } else this.walls.set(id,{x,y,hp:1000,fade:5});
       this.rebuildEdges();
+      // Targets can span several ticks. Revoke paths into this cell and
+      // diagonals that would now cut its corner, leaving other orders intact.
+      for (const actor of this.enemies) {
+        if (!actor.target) continue;
+        const [tx,ty] = actor.target;
+        if (this.key(tx,ty) === id || this.key(tx,actor.y) === id ||
+            this.key(actor.x,ty) === id) actor.target = undefined;
+      }
       this.sounds.push(549);
     } else {
       this.devices.push({slot, owner, x, y, armed: !this.target, timer: -1});
@@ -1179,6 +1192,13 @@ export class Game {
       return true;
     });
   }
+  // Multiple actors may occupy a cell after impact, or reserve a cell they
+  // already overlap. A count preserves both reservations when one moves.
+  private reserve(z: Actor, change: 1 | -1) {
+    if (z.hp <= 0) return;
+    this.reserved[this.key(z.x,z.y)] += change;
+    if (z.target) this.reserved[this.key(z.target[0],z.target[1])] += change;
+  }
   private pursue(z: Actor) {
     const other = this.partner?.actor;
     const p = other && other.hp > 0 && (this.player.hp <= 0 ||
@@ -1268,17 +1288,7 @@ export class Game {
           continue;
         const cost =
           (breach ?? this.distance)[this.key(a, b)] + Math.hypot(dx - u, dy - v) * 0.01;
-        if (
-          cost >= best ||
-          this.enemies.some(
-            (other) =>
-              other !== z &&
-              other.hp > 0 &&
-              ((other.target?.[0] === a + 0.5 && other.target[1] === b + 0.5) ||
-                this.key(other.x, other.y) === this.key(a, b)),
-          )
-        )
-          continue;
+        if (cost >= best || this.reserved[this.key(a,b)]) continue;
         best = cost;
         z.target = [a + 0.5, b + 0.5];
       }
@@ -1411,6 +1421,14 @@ export class Game {
     this.updateWave();
     this.advanceFireballs();
     this.routes();
-    for (const z of this.enemies) this.pursue(z);
+    // Rebuild after spawning and damage. Later actors must see positions and
+    // target changes already made by earlier actors in this very step.
+    this.reserved.fill(0);
+    for (const z of this.enemies) this.reserve(z,1);
+    for (const z of this.enemies) {
+      this.reserve(z,-1);
+      this.pursue(z);
+      this.reserve(z,1);
+    }
   }
 }

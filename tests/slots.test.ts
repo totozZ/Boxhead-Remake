@@ -247,3 +247,27 @@ it('reapplies owned flags for a new class upgrade, never for revisiting a multip
   applyMilestones(g.team,31,32);
   expect(a.stock[4]).toBe(1);
 });
+
+it.each([4,6] as const)('withdraws obsolete routes after placing slot %i', slot => {
+  const g = new Game(room,12,0,{difficulty:2});
+  const direct = new Actor(19.5,20.5);
+  const diagonal = new Actor(20.5,19.5);
+  const unrelated = new Actor(24.5,20.5);
+  direct.target = [20.5,20.5];
+  diagonal.target = [21.5,20.5];
+  unrelated.target = [23.5,20.5];
+  g.enemies.push(direct,diagonal,unrelated);
+  g.step({...press,weapon:slot});
+  expect(g.barrels.size+g.walls.size).toBe(1);
+  expect(direct.target).not.toEqual([20.5,20.5]);
+  expect(diagonal.target).not.toEqual([21.5,20.5]);
+  expect(unrelated.target).toEqual([23.5,20.5]);
+});
+
+it('cannot box in a nearby teammate whose collision area overlaps a placement', () => {
+  const g = duel();
+  g.team[1].actor.x = 21.1;
+  g.step({...press,weapon:6});
+  expect(g.walls.size).toBe(0);
+  expect(g.team[0].stock[6]).toBe(20);
+});
