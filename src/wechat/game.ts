@@ -59,6 +59,7 @@ function search() {
   });
 }
 let code = '', heading = '', detail = '', action = '', invitation = '';
+let joining = '';
 let invalidInvite = false;
 type ReturnSeat = { code: string; key: string; host: string; endpoint: string; saved: number };
 let returning: ReturnSeat | undefined, confirmReturn = false;
@@ -194,6 +195,15 @@ function draw() {
       text(meter.label,cx,cy-76,Math.min(12,panelWidth/29),'#8deaff');
     }
     if (net) {
+      if (invitation) {
+        text('加入房间 ' + invitation + '？',cx,cy-44,18);
+        text(net.ended ? '原房间已结束' : !code ? '将停止连接原房间' :
+          net.index === 0 ? '你是房主，换房将关闭 ' + code : '将退出房间 ' + code,cx,cy-18,14,'#ffc354');
+        zone('decline','取消',cx-55,cy+27,26);
+        zone('switch','换房',cx+55,cy+27,26,'#167247');
+        c.restore();
+        return;
+      }
       text(heading,cx,cy-43,heading.length > 15 ? 13 : 17);
       zone('audio',muted ? '静音' : '音效',cx-110,cy-43,22,muted ? '#77362a' : '#205268');
       zone('volume',volume+'%',cx+110,cy-43,22,'#205268');
@@ -220,7 +230,7 @@ function draw() {
       text(detail,cx,cy-15,13);
       zone('leave','退出',cx-88,cy+29,24);
       if (action) zone('ready',action,cx,cy+29,33,'#bd281e');
-      if (net.ended) zone('join',invitation ? '受邀' : '换房',cx+88,cy+29,24,'#205268');
+      if (net.ended) zone('join','换房',cx+88,cy+29,24,'#205268');
       if (code) zone('share','邀请',cx+88,cy+29,24);
       c.restore();
       return;
@@ -310,6 +320,7 @@ function connect(value: string, resumeKey = '') {
   canChoose = false;
   pendingCharacter = undefined;
   action = detail = code = invitation = '';
+  joining = value;
   const id = Number(value.slice(0,2)), difficulty = Number(value[2]);
   const endpoint = address(lanHost);
   net = session(value, () => openSocket(endpoint), {
@@ -346,7 +357,7 @@ function connect(value: string, resumeKey = '') {
     },
     start(reset) {
       if (reset) select(id,true,difficulty);
-      if (!visible) { net?.pause(); return; }
+      if (!visible || invitation) { net?.pause(); return; }
       clear();
       meter.reset(game.ticks);
       previous = Date.now();
@@ -448,11 +459,13 @@ function begin(f: Finger) {
       else wx.showKeyboard({ defaultValue: '', maxLength: 512, multiple: false,
         confirmHold: false, confirmType: 'done', keyboardType: 'text' });
     } else if (id === 'ready') net?.ready();
-    else if (id === 'leave') {
+    else if (id === 'decline') invitation = '';
+    else if (id === 'leave' || id === 'switch') {
       net?.leave();
       saveSeat();
       net = undefined;
-      select(room);
+      if (id === 'switch') connect(invitation);
+      else select(room);
     } else if (id === 'share') {
       wx.shareAppMessage({ title: 'Boxhead 双人合作 · ' + code, query: 'room=' + code });
     }
@@ -524,7 +537,7 @@ async function boot() {
   }));
   wx.onTouchCancel(clear);
   wx.onKeyboardConfirm?.(({value}) => {
-    if (running || (net && !net.ended)) return;
+    if (running || (net && (!net.ended || invitation))) return;
     if (lanMenu && enteringIP) {
       enteringIP = false;
       candidate = privateIPv4(value.trim()) ? value.trim() : '';
@@ -542,7 +555,18 @@ async function boot() {
   });
   function receive(options?: Launch) {
     const value = options?.query?.room ?? '';
-    if ((!net || net.ended) && valid(value)) invitation = value;
+    if (typeof value !== 'string' || !valid(value)) return;
+    if (net && !net.ended) {
+      if (value === (code || joining)) {
+        invitation = '';
+        return;
+      }
+      if (running) {
+        pause();
+        net.pause();
+      }
+    }
+    invitation = value;
   }
   receive(wx.getLaunchOptionsSync?.());
   draw();
