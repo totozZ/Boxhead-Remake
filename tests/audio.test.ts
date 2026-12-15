@@ -51,3 +51,33 @@ it('selects all three wall sounds reproducibly without consuming spawn randomnes
   expect(run(true).ids).toEqual(first.ids);
   expect(run(false).enemies).toEqual(first.enemies);
 });
+
+it('preserves tails, coalesces simultaneous shots and bounds the active pistol mix', () => {
+  const pool: ReturnType<typeof clip>[] = [];
+  function channel() {
+    const audio = clip();
+    const played = audio.play;
+    Object.defineProperty(audio,'paused',{get:()=>!played.mock.calls.length});
+    pool.push(audio);
+    return audio;
+  }
+  vi.stubGlobal('Audio', function() { return channel(); });
+  try {
+    const mixer = new SoundMixer({558:channel()},vi.fn());
+    mixer.playFrame([558,558,558,558]);
+    expect(pool.length).toBe(1);
+    pool[0].currentTime = .32;
+    for (let i=0;i<12;i++) mixer.play(558);
+    expect(pool).toHaveLength(8);
+    expect(pool[1].volume).toBeGreaterThan(pool[0].volume);
+    expect(pool[0].currentTime).toBeCloseTo(.32);
+    mixer.setVolume(60,false);
+    expect(pool.reduce((v,c)=>v+c.volume,0)).toBeCloseTo(.6);
+    mixer.setVolume(60,true);
+    for (const c of pool) {
+      expect(c.play).toHaveBeenCalledOnce();
+      expect(c.pause).toHaveBeenCalled();
+      expect(c.muted).toBe(true);
+    }
+  } finally { vi.unstubAllGlobals(); }
+});

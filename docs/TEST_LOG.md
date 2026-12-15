@@ -236,4 +236,16 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: 152 项通过，模拟往返 502 ms 首动 26.4 ms，暂停一致。变向 67 和 71 次有效移动，弱网重连、三引擎四席及内测入口通过。
 - Links: W-010
 
+## TR-20261215-018
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T18:04:21+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: e1b395117c96baa43b1d6747e1c14b12e563dab4 (dirty working tree)
+- Work: W-010
+- Procedure: npm test、npm run build:remake、5174 上 python tests/pistol.py、slots.py、audio.py 及 browsers.py
+- Result: Passed
+- Evidence: 153 项通过，单发 1/1、连发 4/4 自然结束，间隔 316、317、332 ms，录音峰值 0.8424。十槽、静音和三引擎四席通过。
+- Links: W-010
+
 <!-- project-plan-orchestrator:tests:end -->

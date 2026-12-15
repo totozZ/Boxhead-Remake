@@ -617,7 +617,7 @@ async function boot() {
           pressed.clear();
           if (!net && game.result) ending++;
           fire = false;
-          if (!net) for (const id of game.sounds) mixer.play(id);
+          if (!net) mixer.playFrame(game.sounds);
         }
         if (!net) drawScene();
         if (ending >= 16) show(game.result, '重新开始');
@@ -741,7 +741,7 @@ async function boot() {
         // Multiple packets delivered together only need one canvas paint.
         if (running && !document.hidden) needsDraw = true;
         else draw();
-        if (running && !document.hidden) for (const id of game.sounds) mixer.play(id);
+        if (running && !document.hidden) mixer.playFrame(game.sounds);
       },
     });
   } else show('', game.ticks ? '继续回放后的游戏' : '开始游戏');

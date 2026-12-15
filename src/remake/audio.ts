@@ -6,6 +6,8 @@ export function clipVolume(id: number, level: number) {
 }
 
 export class SoundMixer {
+  // At 25 Hz the 616 ms clip overlaps two 320 ms cycles per player.
+  private pistol: HTMLAudioElement[] = [];
   private voice?: HTMLAudioElement;
   private level = 100;
   private muted = false;
@@ -23,17 +25,53 @@ export class SoundMixer {
       clip.volume = clipVolume(+id, this.level);
       clip.muted = muted;
     }
+    this.balancePistol();
     if (muted || !this.level) this.stop();
   }
 
   stop() {
     for (const clip of Object.values(this.clips)) clip.pause();
+    for (const channel of this.pistol) channel.pause();
     this.voice = undefined;
+  }
+
+  playFrame(ids: readonly number[]) {
+    // Simultaneous identical transients would sum in phase.
+    let fired = false;
+    for (const id of ids) {
+      if (id === 558 && fired) continue;
+      if (id === 558) fired = true;
+      this.play(id);
+    }
+  }
+
+  private balancePistol(starting?: HTMLAudioElement) {
+    const active = this.pistol.filter(c => c === starting || (!c.paused && !c.ended));
+    // The sample decays rapidly after 200 ms. Give the next attack more of the budget.
+    const weight = (c: HTMLAudioElement) => c === starting || c.currentTime < .2 ? 1 : .15;
+    const total = active.reduce((sum,c) => sum + weight(c), 0);
+    const gain = this.level / 100 / Math.max(1, total);
+    for (const channel of this.pistol) {
+      channel.volume = gain * weight(channel);
+      channel.muted = this.muted;
+    }
+  }
+
+  private nextPistol() {
+    const free = this.pistol.find(c => c.ended || c.paused);
+    if (free) return free;
+    if (this.pistol.length >= 8) return;
+    const channel = this.pistol.length ? new Audio(this.clips[558].src) : this.clips[558];
+    channel.addEventListener('ended', () => this.balancePistol());
+    this.pistol.push(channel);
+    return channel;
   }
 
   play(id: number) {
     if (this.muted || !this.level) return;
-    const sound = this.clips[id];
+    const sound = id === 558 ? this.nextPistol() : this.clips[id];
+    if (!sound) return;
+    if (id === 558) this.balancePistol(sound);
     if (id >= 542 && id <= 545) {
       this.voice?.pause();
       this.voice = sound;
