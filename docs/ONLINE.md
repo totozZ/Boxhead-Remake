@@ -8,9 +8,11 @@
 
 每次启动重新生成访问码。内测邀请比普通邀请多一个 access 参数，首次访问换成 HttpOnly 会话 Cookie 后跳转。网页资源、健康检查和 WebSocket 都要求本次授权。链接持有人可访问本次服务并转发链接，访问码不隔离房间。不要把网址放进反馈或日志。
 
-### 公网预备入口（尚未开放）
+### 临时公网内测
 
-仅在用户另外授权公网及资源分发后使用。候选为 [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)，需另外安装 cloudflared。npm run playtest -- --public 还需在终端输入 OPEN 才会启动隧道。通过第三方中转网页、素材与对局流量，未验证实际主机名转发、WSS、延迟或停服撤销。仅测试了取消分支。不要对外暴露 Vite。
+本工作区已把官方 cloudflared 2026.12.0 安装到忽略目录 .local/bin，下载后校验 GitHub 发布的 SHA-256。其他副本可自行安装到 PATH。双击 Playtest-Online.cmd 或运行 npm run playtest -- --public，输入 OPEN 并回车。通过 [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) 中转网页、素材和对局流量，仅供本次授权范围内的朋友内测。保持电脑联网、终端运行。若临时域名刚生成尚未连通，稍等后刷新。
+
+房主在公网网址建房，然后把大厅按钮生成的完整邀请发给朋友。不要复制地址栏、建房入口或 127.0.0.1 地址。各人在同一房间准备，房主最后准备。按终端回车或双击 Playtest-Stop.cmd 关闭本项目的公网内测，最长运行两小时。重新启动会生成新域名和访问码。已通过同一台电脑四个浏览器会话的公网测试，异地真机待验证。
 
 内测大厅或暂停时点“复制反馈模板”，即可取得版本、UTC 时间、屏幕尺寸、地图、难度、人数、个人座号以及已有的帧率与网络数据。剪贴板不可用时手动复制文本框内容。不会自动发送。模板不含网址、访问码、房间号或重连密钥。
 

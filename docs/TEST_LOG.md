@@ -170,4 +170,16 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: Recorded command exited with code 0.
 - Links: W-008
 
+## TR-20261215-013
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T12:14:08+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 2f86a2de6eb54e48414ab4364a7fb41c2efb7f63 (dirty working tree)
+- Work: W-004
+- Procedure: Windows, cloudflared 2026.12.0, node .local/host/game.cjs --playtest --public --no-browser, OPEN, Chromium 同机四上下文通过公网 HTTPS 邀请入房，暂停刷新 P4，续局、退出、回车停服
+- Result: Passed
+- Evidence: 未带访问码 403，入口 200；WSS 四席同房，P1 样本 214 ms、25 Hz、缺帧 0。关服后原入口 /health 响应 530。仅验证公网路径，未测异地设备。
+- Links: W-004
+
 <!-- project-plan-orchestrator:tests:end -->

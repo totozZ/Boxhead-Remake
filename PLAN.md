@@ -6,7 +6,7 @@
 
 ## Blockers
 
-W-004 缺少公网及资源分发许可，尚未安装 cloudflared。GitHub 拒绝无凭证推送，远端 a518b53。未授权使用账号凭证。
+W-004 已通过同机实际公网四席测试，待异地朋友反馈。GitHub 拒绝无凭证推送，远端 a518b53。未授权使用账号凭证。
 
 ## Work queue
 
@@ -16,7 +16,7 @@ W-004 缺少公网及资源分发许可，尚未安装 cloudflared。GitHub 拒�
 | W-001 | P0 | maintenance | Done | Passed | — | [Adopt the existing project plan](docs/work/W-001-adopt-project-plan.md) | TR-20261215-001 | — |
 | W-002 | P0 | feature | Done | Passed | W-001 | [网页合作 2～4 人](docs/work/W-002.md) | TR-20261215-002 | — |
 | W-003 | P0 | feature | Done | Passed | W-002 | [一键本机开服](docs/work/W-003.md) | TR-20261215-005 | — |
-| W-004 | P0 | feature | Blocked | NotRun | W-003 | [外网与朋友内测](docs/work/W-004.md) | — | — |
+| W-004 | P0 | feature | InProgress | Partial | W-003 | [外网与朋友内测](docs/work/W-004.md) | TR-20261215-013 | — |
 | W-005 | P0 | feature | Done | Passed | W-003 | [多人房减员续局](docs/work/W-005.md) | TR-20261215-007 | — |
 | W-006 | P0 | feature | Done | Passed | W-003 | [网页联机加载优化](docs/work/W-006.md) | TR-20261215-008 | — |
 | W-007 | P0 | feature | Done | Passed | W-006 | [多浏览器共同入房](docs/work/W-007.md) | TR-20261215-011 | — |
@@ -25,7 +25,7 @@ W-004 缺少公网及资源分发许可，尚未安装 cloudflared。GitHub 拒�
 
 ## Next action
 
-获准后实测公网邀请、四人异地续局、停止和朋友反馈。另需凭证使用授权才能推送已验证的本地提交。
+验证真实手机与电脑异地四人续局，收集朋友反馈。另需凭证使用授权才能推送已验证的本地提交。
 
 ## Record index
 
