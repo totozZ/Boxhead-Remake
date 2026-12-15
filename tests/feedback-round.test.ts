@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Actor, Game, type Room } from '../src/remake/core';
-import { MovementPreview } from '../src/remake/prediction';
-import { snapshot } from '../src/remake/snapshot';
+import { MovementPreview, MotionStats, SceneMotion } from '../src/remake/prediction';
+import { applySnapshot, snapshot } from '../src/remake/snapshot';
 
 const map: Room = { size:[40,40], start:[15.5,15.5], spawn:[[3,3]], solids:[] };
 const idle = { x:0, y:0, fire:false };
@@ -63,4 +63,33 @@ it('does not restart the death voice for every enemy killed together', () => {
   g.step({...idle,fire:true,spread:false});
   expect(g.kills).toBe(2);
   expect(g.sounds.filter(id=>id>=542 && id<=546)).toHaveLength(1);
+});
+
+it('bounds displayed correction and resets on pause, respawn and long stalls', () => {
+  const g = new Game(map,12,0,{onlinePlayers:4});
+  const motion = new SceneMotion();
+  motion.sample(g,0,100);
+  applySnapshot(g, snapshot(g));
+  for (const state of g.team) state.actor.x += .32;
+  const before = JSON.stringify(snapshot(g));
+  const view = motion.sample(g,0,116);
+  expect(view.player.x).toBeCloseTo(15.564);
+  expect(view.team[1].actor.x).toBeCloseTo(g.team[1].actor.x-.192);
+  expect(JSON.stringify(snapshot(g))).toEqual(before);
+  expect(motion.sample(g,0,320).player.x).toBe(g.player.x);
+  g.player.x += 3;
+  expect(motion.sample(g,0,336).player.x).toBe(g.player.x);
+  motion.clear();
+  expect(motion.sample(g,0,340).player.x).toBe(g.player.x);
+});
+
+it('measures corrections relative to the last predicted target, separately from draw gaps', () => {
+  const stats = new MotionStats();
+  stats.received(new Actor(1,1),100);
+  stats.predicted(new Actor(1.25,1));
+  stats.received(new Actor(1.5,1),155);
+  expect(stats.label).toContain('55.0ms');
+  expect(stats.label).toContain('8.0px');
+  stats.reset();
+  expect(stats.label).toBe('');
 });

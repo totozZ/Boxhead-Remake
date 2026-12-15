@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { connectRoom, roomURL } from './online';
 import { bindFeedback } from './feedback';
-import { MovementPreview } from './prediction';
+import { MovementPreview, MotionStats, SceneMotion } from './prediction';
 import { FrameMeter } from './frame-meter';
 import { inviteCode } from './invite';
 import { captions, isCharacter } from './characters';
@@ -94,8 +94,11 @@ async function boot() {
     meter.reset(game.ticks);
     frameInfo.textContent = '';
   }
-  function drawScene() {
-    meter.draw(game.ticks, draw);
+  function drawScene(scene = game, refresh = true) {
+    meter.draw(game.ticks, () => {
+      renderer.draw(scene);
+      if (refresh) drawHud();
+    });
     if (frameInfo.textContent !== meter.label) frameInfo.textContent = meter.label;
   }
   const network = document.querySelector<HTMLElement>('#network')!;
@@ -361,9 +364,12 @@ async function boot() {
   let weapon: Slot | undefined;
   let weapon2: Slot | undefined;
   const preview = new MovementPreview();
+  const motionStats = new MotionStats();
+  const motion = new SceneMotion();
   let needsDraw = false;
   function clear() {
     preview.clear();
+    motion.clear();
     needsDraw = false;
     touch.clear();
     for (const s of game.team) s.charging = 0;
@@ -517,6 +523,9 @@ async function boot() {
   }
   function draw() {
     renderer.draw(game);
+    drawHud();
+  }
+  function drawHud() {
     document.querySelector('header b')!.textContent =
       number + ' / ' + name.toUpperCase() + ' · ' + game.difficulty.label +
       ' ×' + game.rate / 25 + (game.devilsEnabled ? ' · 恶魔开启' : ' · 恶魔关闭');
@@ -613,9 +622,14 @@ async function boot() {
         if (!net) drawScene();
         if (ending >= 16) show(game.result, '重新开始');
       }
-      if (net && needsDraw) {
+      if (net && !document.hidden && (needsDraw || (renderer.viewer !== undefined && game.ticks))) {
+        const viewer = renderer.viewer;
+        if (viewer === undefined) drawScene();
+        else preview.draw(game, viewer, now, () => {
+          motionStats.predicted(game.team[viewer].actor);
+          drawScene(motion.sample(game, viewer, now), needsDraw);
+        });
         needsDraw = false;
-        preview.draw(game,net.index,now,drawScene);
       }
     }
     requestAnimationFrame(frame);
@@ -657,6 +671,8 @@ async function boot() {
         (population ? ' · ' + population + ' 人 · P' + (net!.index + 1) : ' · 未入房'),
       '第 ' + game.wave + ' 波 · ' + game.ticks + ' 帧 · 得分 ' + game.score,
       meter.label,
+      location.hostname === '127.0.0.1' ? '本机回环' : location.protocol === 'https:' ? '同源 WSS' : '同源 WS',
+      motionStats.label,
       document.querySelector('#netinfo')!.textContent ?? '',
     ]);
     net = connectRoom(onlineCode, {
@@ -706,6 +722,7 @@ async function boot() {
           renderer.resetFloor(game.best);
         }
         if (document.hidden) { net?.pause(); return; }
+        motionStats.reset();
         resetMeter();
         running = true;
         panel.hidden = true;
@@ -715,6 +732,11 @@ async function boot() {
       },
       state(state) {
         applySnapshot(game, state);
+        const viewer = renderer.viewer;
+        if (running && viewer !== undefined && game.team[viewer]) {
+          const now = performance.now();
+          preview.draw(game, viewer, now, () => motionStats.received(game.team[viewer].actor, now));
+        }
         renderer.stamp(game, state.floorHistory);
         // Multiple packets delivered together only need one canvas paint.
         if (running && !document.hidden) needsDraw = true;

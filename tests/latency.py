@@ -6,6 +6,9 @@ from playwright.sync_api import sync_playwright, expect
 instrument = '''
 const translate = CanvasRenderingContext2D.prototype.translate;
 window.samples = [];
+window.arrivals = [];
+let delay = 0;
+
 CanvasRenderingContext2D.prototype.translate = function(x,y) {
   if (this.canvas === document.querySelector("canvas") && x < -500 && y < -500)
     samples.push([performance.now(),-x]);
@@ -13,22 +16,28 @@ CanvasRenderingContext2D.prototype.translate = function(x,y) {
 };
 window.WebSocket = class extends WebSocket {
   set onmessage(fn){
-    super.onmessage = event => setTimeout(()=>fn(event),250);
+    super.onmessage = event => {
+      const ms = window.jitter ? [10,36,18,32][delay++ % 4] : 250;
+      setTimeout(()=>{
+        if(typeof event.data !== 'string') arrivals.push(performance.now());
+        fn(event);
+      },ms);
+    };
   }
   send(data) {
     const m = JSON.parse(data);
     if(m.type === 'input' && m.x && !window.firstInput) window.firstInput = performance.now();
-    setTimeout(()=>{if(this.readyState===1)super.send(data)},250);
+    setTimeout(()=>{if(this.readyState===1)super.send(data)},window.jitter ? 25 : 250);
   }
 };
 window.addEventListener('keydown',e=>{ if(e.code==='ArrowRight') window.downAt=performance.now() });
 '''
 
 
-def test(browser, url):
+def test(browser, url, jitter=False):
     host = browser.new_page()
     guest = browser.new_page()
-    host.add_init_script(instrument)
+    host.add_init_script('window.jitter='+str(jitter).lower()+';'+instrument)
     host.goto(url+'?online=180&capacity=4')
     expect(host.locator('#summary')).to_contain_text('你是 P1')
     guest.goto(host.url)
@@ -39,6 +48,25 @@ def test(browser, url):
     host.wait_for_function('samples.length > 25',timeout=8000)
     host.evaluate('window.initial = samples.at(-1)[1]; samples.length=0')
     host.keyboard.down('ArrowRight')
+    if jitter:
+        host.wait_for_timeout(1200)
+        host.keyboard.up('ArrowRight')
+        host.keyboard.down('ArrowLeft')
+        host.wait_for_timeout(1200)
+        host.keyboard.up('ArrowLeft')
+        stats = host.evaluate('''() => {
+          const p95 = list => list.sort((a,b)=>a-b)[Math.floor(list.length*.95)];
+          const gaps = list => list.slice(1).map((v,i)=>v-list[i]);
+          const run = samples.filter(([t])=>t>=downAt+100);
+          const dx = gaps(run.map(s=>s[1]));
+          return {packetP95:p95(gaps(arrivals)), drawP95:p95(gaps(run.map(s=>s[0]))),
+            jumpP95:p95(dx.map(Math.abs)), right:dx.filter(v=>v>0).length,
+            left:dx.filter(v=>v<0).length, peak:Math.max(...run.map(s=>s[1]))-initial};
+        }''')
+        print('Loopback + simulated jitter',stats,flush=True)
+        assert stats['peak'] > 100 and min(stats['left'],stats['right']) > 32
+        assert stats['jumpP95'] <= 4
+        return
     host.wait_for_timeout(800)
     host.keyboard.up('ArrowRight')
     host.wait_for_timeout(1300)
@@ -65,6 +93,7 @@ with subprocess.Popen(['node','.local/host/game.cjs'], env={**os.environ,'BOXHEA
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             test(browser, base)
+            test(browser, base, True)
             browser.close()
     finally:
         server.terminate()

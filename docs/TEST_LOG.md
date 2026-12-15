@@ -224,4 +224,16 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: Recorded command exited with code 0.
 - Links: W-004
 
+## TR-20261215-017
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T18:01:52+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: eab7a31f0333a2037076402111a925f66a391b18 (dirty working tree)
+- Work: W-010
+- Procedure: npm test、npm run build:remake、python tests/latency.py、weak_network.py、browsers.py、playtest.py
+- Result: Passed
+- Evidence: 152 项通过，模拟往返 502 ms 首动 26.4 ms，暂停一致。变向 67 和 71 次有效移动，弱网重连、三引擎四席及内测入口通过。
+- Links: W-010
+
 <!-- project-plan-orchestrator:tests:end -->
