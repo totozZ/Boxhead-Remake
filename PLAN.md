@@ -16,7 +16,7 @@ W-004 已收到首轮用户反馈，待异地复测。GitHub 拒绝无凭证推�
 | W-001 | P0 | maintenance | Done | Passed | — | [Adopt the existing project plan](docs/work/W-001-adopt-project-plan.md) | TR-20261215-001 | — |
 | W-002 | P0 | feature | Done | Passed | W-001 | [网页合作 2～4 人](docs/work/W-002.md) | TR-20261215-002 | — |
 | W-003 | P0 | feature | Done | Passed | W-002 | [一键本机开服](docs/work/W-003.md) | TR-20261215-005 | — |
-| W-004 | P0 | feature | InProgress | Partial | W-003 | [外网与朋友内测](docs/work/W-004.md) | TR-20261215-013 | — |
+| W-004 | P0 | feature | InProgress | Partial | W-003 | [外网与朋友内测](docs/work/W-004.md) | TR-20261215-013, TR-20261215-016 | — |
 | W-005 | P0 | feature | Done | Passed | W-003 | [多人房减员续局](docs/work/W-005.md) | TR-20261215-007 | — |
 | W-006 | P0 | feature | Done | Passed | W-003 | [网页联机加载优化](docs/work/W-006.md) | TR-20261215-008 | — |
 | W-007 | P0 | feature | Done | Passed | W-006 | [多浏览器共同入房](docs/work/W-007.md) | TR-20261215-011 | — |
@@ -26,7 +26,7 @@ W-004 已收到首轮用户反馈，待异地复测。GitHub 拒绝无凭证推�
 
 ## Next action
 
-优化房主本机连接，继续异地实机复验。另需凭证使用授权才能推送已验证的本地提交。
+异地实机复验房主直连与朋友 HTTPS 邀请，对比两端延迟并检查 Safari 横屏连点和音效。另需凭证使用授权才能推送已验证的本地提交。
 
 ## Record index
 

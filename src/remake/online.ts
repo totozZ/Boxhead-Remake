@@ -41,7 +41,8 @@ export function connectRoom(code: string, hooks: RoomHooks) {
       const share = matchMedia('(any-pointer: coarse)').matches && typeof navigator.share === 'function';
       invite.value = share ? '分享邀请' : '复制邀请链接';
       invite.onclick = async () => {
-        const target = new URL(roomURL(code), location.href);
+        const external = document.querySelector<HTMLMetaElement>('meta[name="invite-origin"]')?.content;
+        const target = new URL(roomURL(code), external || location.href);
         const access = document.querySelector<HTMLMetaElement>('meta[name="playtest"]')?.content;
         if (access) target.searchParams.set('access',access);
         const link = target.href;

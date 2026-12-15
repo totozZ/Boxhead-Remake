@@ -9,10 +9,14 @@ export function playtest(remote: boolean) {
   const access = randomBytes(24).toString('hex');
   const cookie = 'boxhead_' + access.slice(0,8) + '=' + access;
   let origin = '';
+  let localHost = '';
+  function validHost(req: IncomingMessage) {
+    return !!origin && (req.headers.host === localHost || req.headers.host === new URL(origin).host);
+  }
   let tunnel: ChildProcess | undefined;
   let stopped = false;
   function authorized(req: IncomingMessage) {
-    return !!origin && req.headers.host === new URL(origin).host &&
+    return validHost(req) &&
       !!req.headers.cookie?.split(/; */).includes(cookie);
   }
   function allow(req: IncomingMessage, res: ServerResponse) {
@@ -23,10 +27,10 @@ export function playtest(remote: boolean) {
       return false;
     }
     const url = new URL('http://localhost' + req.url);
-    if (origin && req.headers.host === new URL(origin).host && url.pathname === '/' &&
+    if (validHost(req) && url.pathname === '/' &&
         req.method === 'GET' && url.searchParams.get('access') === access) {
       url.searchParams.delete('access');
-      res.setHeader('Set-Cookie',cookie + '; HttpOnly; SameSite=Lax; Path=/' + (remote ? '; Secure' : ''));
+      res.setHeader('Set-Cookie',cookie + '; HttpOnly; SameSite=Lax; Path=/' + (remote && req.headers.host !== localHost ? '; Secure' : ''));
       res.writeHead(303,{Location:'/' + url.search}).end();
       return false;
     }
@@ -34,7 +38,8 @@ export function playtest(remote: boolean) {
     res.writeHead(403,{'Content-Type':'text/plain; charset=utf-8'}).end('请使用本次开服生成的完整邀请链接');
     return false;
   }
-  function start(local: string, stop: () => void) {
+  function start(local: string, stop: () => void, publish: (address: string) => void) {
+    localHost = new URL(local).host;
     const terminal = createInterface({input:process.stdin});
     const stopPath = resolve('.local/stop-online');
     let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -53,9 +58,11 @@ export function playtest(remote: boolean) {
     function ready(address: string) {
       if (origin || stopped) return;
       origin = address;
-      const link = origin + '/?mode=coop&capacity=4&access=' + access;
+      if (remote) publish(address);
+      const link = local + '/?mode=coop&capacity=4&access=' + access;
+      if (remote) console.log('房主专用本机入口，请勿转发。朋友请用大厅里的 HTTPS 邀请链接。');
       console.log(link);
-      console.log((remote ? '临时外网入口' : '仅本机访问') + ' · 选择地图后创建房间，复制大厅邀请。按回车停止。');
+      console.log((remote ? '临时外网已启用，房主本机直连' : '仅本机访问') + ' · 选择地图后创建房间，复制大厅邀请。按回车停止。');
       terminal.once('line',finish);
       if (process.platform === 'win32' && !process.argv.includes('--no-browser')) {
         spawn('explorer.exe',[link],{windowsHide:true,stdio:'ignore'}).on('error',() => console.log('请手动打开上方链接'));

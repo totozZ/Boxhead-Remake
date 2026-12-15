@@ -118,7 +118,13 @@ const rooms = attachRooms(server, id => ({...maps[id-1], origins, devilHands}), 
 server.listen(port, host, () => {
   const address = server.address();
   if (!address || typeof address === 'string') throw Error('未能读取监听地址');
-  if (trial) return trial.start('http://' + host + ':' + address.port, stop);
+  if (trial) return trial.start('http://' + host + ':' + address.port, stop, address => {
+    // Only the tunnel's validated HTTPS origin may be used for invitations.
+    const html = files.get('/index.html')!.toString();
+    const page = Buffer.from(html.replace('<title>', '<meta name="invite-origin" content="' + address + '"><title>'));
+    files.set('/index.html', page);
+    compressed.set('/index.html', gzipSync(page, {level: 5}));
+  });
   console.log((cert ? 'https' : 'http') + '://' + host + ':' + address.port + '/');
   if (lan && nic) {
     const udp = discovery(host, nic.netmask);
