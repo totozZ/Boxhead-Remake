@@ -2,7 +2,7 @@
 
 - Updated: 2026-12-15
 - Current objective: 四人网页合作与本机开服，详见 [总指令](docs/PLAN.md)、[路线图](docs/ROADMAP.md)、[历史进度](docs/PROGRESS.md)。
-- Current work unit: W-007
+- Current work unit: W-008
 
 ## Blockers
 
@@ -19,12 +19,13 @@ W-004 缺少公网及资源分发许可，尚未安装 cloudflared。GitHub 拒�
 | W-004 | P0 | feature | Blocked | NotRun | W-003 | [外网与朋友内测](docs/work/W-004.md) | — | — |
 | W-005 | P0 | feature | Done | Passed | W-003 | [多人房减员续局](docs/work/W-005.md) | TR-20261215-007 | — |
 | W-006 | P0 | feature | Done | Passed | W-003 | [网页联机加载优化](docs/work/W-006.md) | TR-20261215-008 | — |
-| W-007 | P0 | feature | Ready | NotRun | W-006 | [多浏览器共同入房](docs/work/W-007.md) | — | — |
+| W-007 | P0 | feature | Done | Passed | W-006 | [多浏览器共同入房](docs/work/W-007.md) | TR-20261215-011 | — |
+| W-008 | P1 | feature | Ready | NotRun | W-007 | [内测反馈复制](docs/work/W-008.md) | — | — |
 <!-- project-plan-orchestrator:work-items:end -->
 
 ## Next action
 
-验证三个浏览器引擎共同入房，公网仍待授权。
+为内测提供可复制的反馈模板，公网仍待授权。
 
 ## Record index
 

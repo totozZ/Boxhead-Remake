@@ -114,4 +114,46 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: Recorded command exited with code 0.
 - Links: W-006
 
+## TR-20261215-009
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T11:53:55+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 18958792a79b243ef9c23a14a2d9c101baea6668 (dirty working tree)
+- Work: W-007
+- Command: ["python","-X","utf8","tests/browsers.py"]
+- Exit code: 1
+- Procedure: Execute the recorded command from the project root.
+- Result: Failed
+- Evidence: Recorded command exited with code 1.
+- Links: W-007
+
+## TR-20261215-010
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T11:54:45+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 18958792a79b243ef9c23a14a2d9c101baea6668 (dirty working tree)
+- Work: W-007
+- Command: ["python","-X","utf8","tests/browsers.py"]
+- Exit code: 1
+- Procedure: Execute the recorded command from the project root.
+- Result: Failed
+- Evidence: Recorded command exited with code 1.
+- Links: W-007
+
+## TR-20261215-011
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T11:55:34+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 18958792a79b243ef9c23a14a2d9c101baea6668 (dirty working tree)
+- Work: W-007
+- Command: ["python","-X","utf8","tests/browsers.py"]
+- Exit code: 0
+- Procedure: Execute the recorded command from the project root.
+- Result: Passed
+- Evidence: Recorded command exited with code 0.
+- Links: W-007
+
 <!-- project-plan-orchestrator:tests:end -->

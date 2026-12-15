@@ -8,13 +8,21 @@ export function connectRoom(code: string, hooks: RoomHooks) {
   const info = document.querySelector<HTMLElement>('#netinfo')!;
   const invite = document.querySelector<HTMLInputElement>('#invite')!;
   const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/play';
-  // Scope recovery to this history entry. Copying the URL only shares the room.
-  const saved = history.state;
+  // Some engines lose replaceState data on reload. Never claim the tab's backup
+  // on a new navigation, including links opened with a copied sessionStorage.
+  const backup = 'boxhead-remake.reload-seat.v1';
+  let saved = history.state;
+  try {
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    if (!saved && navigation?.type === 'reload') saved = JSON.parse(sessionStorage.getItem(backup) ?? 'null');
+    else if (!saved) sessionStorage.removeItem(backup);
+  } catch { /* Storage may be unavailable. */ }
   const resumeKey = code.length === 9 && saved?.code === code &&
     typeof saved.key === 'string' && /^[a-f0-9]{40}$/.test(saved.key) ? saved.key : '';
   function forgetSeat() {
     invite.hidden = true;
     history.replaceState(null, '');
+    try { sessionStorage.removeItem(backup); } catch { /* Optional recovery. */ }
   }
   const room = session(code, () => {
     const socket = new WebSocket(url);
@@ -28,6 +36,7 @@ export function connectRoom(code: string, hooks: RoomHooks) {
     rehost(settings) { location.replace(roomURL(settings) + '&capacity=' + room.capacity); },
     seat(code, _index, key) {
       history.replaceState({code, key}, '', roomURL(code));
+      try { sessionStorage.setItem(backup, JSON.stringify({code,key})); } catch { /* Optional recovery. */ }
       invite.hidden = false;
       const share = matchMedia('(any-pointer: coarse)').matches && typeof navigator.share === 'function';
       invite.value = share ? '分享邀请' : '复制邀请链接';
