@@ -182,4 +182,32 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: 未带访问码 403，入口 200；WSS 四席同房，P1 样本 214 ms、25 Hz、缺帧 0。关服后原入口 /health 响应 530。仅验证公网路径，未测异地设备。
 - Links: W-004
 
+## TR-20261215-014
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T12:53:13+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: b7229d050d68198a6c3c95406e2459fa4dab2b75 (dirty working tree)
+- Work: W-009
+- Command: ["python","-X","utf8","tests/latency.py"]
+- Exit code: 0
+- Procedure: Execute the recorded command from the project root.
+- Result: Passed
+- Evidence: Recorded command exited with code 0.
+- Links: W-009
+
+## TR-20261215-015
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T12:56:12+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: b7229d050d68198a6c3c95406e2459fa4dab2b75 (dirty working tree)
+- Work: W-009
+- Command: ["python","-X","utf8","tests/browsers.py"]
+- Exit code: 0
+- Procedure: Execute the recorded command from the project root.
+- Result: Passed
+- Evidence: Recorded command exited with code 0.
+- Links: W-009
+
 <!-- project-plan-orchestrator:tests:end -->

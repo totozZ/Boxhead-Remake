@@ -6,7 +6,7 @@
 
 ## Blockers
 
-W-004 已通过同机实际公网四席测试，待异地朋友反馈。GitHub 拒绝无凭证推送，远端 a518b53。未授权使用账号凭证。
+W-004 已收到首轮用户反馈，待异地复测。GitHub 拒绝无凭证推送，远端 a518b53。未授权使用账号凭证。
 
 ## Work queue
 
@@ -21,11 +21,12 @@ W-004 已通过同机实际公网四席测试，待异地朋友反馈。GitHub �
 | W-006 | P0 | feature | Done | Passed | W-003 | [网页联机加载优化](docs/work/W-006.md) | TR-20261215-008 | — |
 | W-007 | P0 | feature | Done | Passed | W-006 | [多浏览器共同入房](docs/work/W-007.md) | TR-20261215-011 | — |
 | W-008 | P1 | feature | Done | Passed | W-007 | [内测反馈复制](docs/work/W-008.md) | TR-20261215-012 | — |
+| W-009 | P0 | feature | Done | Passed | W-008 | [首轮联机反馈修正](docs/work/W-009.md) | TR-20261215-014, TR-20261215-015 | — |
 <!-- project-plan-orchestrator:work-items:end -->
 
 ## Next action
 
-验证真实手机与电脑异地四人续局，收集朋友反馈。另需凭证使用授权才能推送已验证的本地提交。
+优化房主本机连接，继续异地实机复验。另需凭证使用授权才能推送已验证的本地提交。
 
 ## Record index
 

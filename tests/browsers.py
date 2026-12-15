@@ -48,9 +48,22 @@ def check(pw, url):
         expect(phone.locator('#gun')).to_contain_text(f'P{index} PISTOL')
         for w,h in [(390,844),(844,390),(320,568),(568,320)]:
             phone.set_viewport_size({'width':w, 'height':h})
+            phone.wait_for_function('''() => {
+                const c=document.querySelector('canvas');
+                return innerWidth>innerHeight ? Math.abs(c.width/c.height-innerWidth/innerHeight)<.01
+                                              : c.width===640 && c.height===480;
+            }''',timeout=3500)
             for selector in ['#stick','#shoot','#cycle','#pause-touch','canvas']:
                 expect(phone.locator(selector).first).to_be_in_viewport(ratio=.99)
             assert phone.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert phone.evaluate('document.querySelector("canvas").clientWidth === innerWidth')
+        scale = phone.evaluate('visualViewport.scale')
+        for _ in range(6):
+            phone.locator('#shoot').tap()
+        assert phone.evaluate('visualViewport.scale') == scale
+        assert phone.locator('#shoot').evaluate('''e=>!e.dispatchEvent(
+            new Event("touchend",{cancelable:true,bubbles:true}))''')
+        phone.wait_for_timeout(450)
         phone.locator('#cycle').tap()
         expect(phone.locator('#gun')).to_have_text(f'P{index} UZI 100')
         phone.locator('#shoot').tap()

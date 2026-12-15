@@ -179,12 +179,12 @@ export class ScoreEffects {
   messages: { text: string; age: number; y: number; move: number }[] = [];
   constructor(private best = 1) {}
 
-  step(game: Game, camera: { x: number; y: number }) {
+  step(game: Game, camera: { x: number; y: number }, width = 640, height = 480) {
     for (const award of game.awards) {
       const x = award.x * 32 - camera.x, y = award.y * 32 - camera.y;
       if (y <= 0) continue;
-      const scale = 5 / Math.hypot(320 - x, y);
-      this.flights.push({ x, y, dx: (320 - x) * scale, dy: -y * scale, points: award.points });
+      const scale = 5 / Math.hypot(width / 2 - x, y);
+      this.flights.push({ x, y, dx: (width / 2 - x) * scale, dy: -y * scale, points: award.points });
     }
     for (const f of this.flights) {
       f.x += f.dx;
@@ -196,7 +196,7 @@ export class ScoreEffects {
     for (const [level, text] of upgrades) {
       if (this.best >= level || game.best < level) continue;
       for (const m of this.messages) m.move += 19;
-      this.messages.push({ text, age: 0, y: 480, move: 100 });
+      this.messages.push({ text, age: 0, y: height, move: 100 });
     }
     this.best = game.best;
     for (const m of this.messages) {
@@ -223,8 +223,8 @@ export class ScoreEffects {
     c.fillStyle = '#00ff00';
     for (const m of this.messages) {
       c.globalAlpha = Math.min(1, (75 - m.age) / 12.5);
-      c.strokeText(m.text, 320, m.y);
-      c.fillText(m.text, 320, m.y);
+      c.strokeText(m.text, c.canvas.width / 2, m.y);
+      c.fillText(m.text, c.canvas.width / 2, m.y);
     }
     c.restore();
   }
@@ -241,14 +241,15 @@ export class Renderer {
     const p = (this.viewer !== undefined && game.team[this.viewer]?.actor) || (!second || !second.hp ? first : !first.hp ? second : {
       x: (first.x + second.x) / 2, y: (first.y + second.y) / 2,
     });
+    const {width,height} = this.c.canvas;
     const x = Math.max(
       32,
-      Math.min(this.floor.canvas.width - 672, Math.round(p.x * 32) - 320),
+      Math.min(this.floor.canvas.width - width - 32, Math.round(p.x * 32 - width / 2)),
     );
     // Keep the head visible when the player reaches the north boundary.
     const y = Math.max(
       0,
-      Math.min(this.floor.canvas.height - 512, Math.round(p.y * 32) - 240),
+      Math.min(this.floor.canvas.height - height - 32, Math.round(p.y * 32 - height / 2)),
     );
     return { x, y };
   }
@@ -281,7 +282,7 @@ export class Renderer {
       this.resetFloor(game.best);
       for (const marks of history) this.paintMarks(marks);
     }
-    this.effects.step(game, this.camera(game));
+    this.effects.step(game, this.camera(game), this.c.canvas.width, this.c.canvas.height);
     this.paintMarks(game);
   }
   private paintMarks(game: import('./snapshot').FloorMarks) {

@@ -5,6 +5,7 @@ import { isCharacter, type Character } from './characters';
 
 export type RoomHooks = {
   preferred?: Character;
+  acknowledged?: (sequence: number) => void;
   capacity?: number;
   maxPlayers?: number;
   rehost?: (settings: string) => void;
@@ -65,11 +66,14 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       return;
     }
     pending = undefined;
-    if (!next.cancel && !next.fire && !next.weapon && previous && previous.x === next.x && previous.y === next.y &&
+    // Moving samples get an individual sequence so a snapshot can retire each predicted step.
+    const predicting = capacity > 2 && hooks.acknowledged && (next.x || next.y);
+    if (!predicting && !next.cancel && !next.fire && !next.weapon && previous && previous.x === next.x && previous.y === next.y &&
         previous.held === next.held && now - lastSent < 160) return;
     send({ ...next, type: 'input', epoch, frame, seq: ++seq });
     previous = next;
     lastSent = now;
+    return seq;
   }
   const send = (data: object) => {
     if (retired || socket?.readyState !== 1) return;
@@ -181,6 +185,8 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         frames++;
         entities = m.state.enemies.length + (m.state.team?.filter((s: {departed?: boolean}) => !s.departed).length ?? 2);
         last = m.state.ticks;
+        const accepted = m.ack?.[index];
+        if (Number.isSafeInteger(accepted) && accepted >= 0 && accepted <= seq) hooks.acknowledged?.(accepted);
         // Preserve the final scene while the pause travels to the host.
         hooks.state(pausing ? {...m.state, sounds: []} : m.state);
         if (lastMessage - measured >= 1000) report(lastMessage);

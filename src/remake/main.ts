@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { connectRoom, roomURL } from './online';
 import { bindFeedback } from './feedback';
+import { MovementPreview } from './prediction';
 import { FrameMeter } from './frame-meter';
 import { inviteCode } from './invite';
 import { captions, isCharacter } from './characters';
@@ -359,7 +360,11 @@ async function boot() {
   const pressed = new Set<string>();
   let weapon: Slot | undefined;
   let weapon2: Slot | undefined;
+  const preview = new MovementPreview();
+  let needsDraw = false;
   function clear() {
+    preview.clear();
+    needsDraw = false;
     touch.clear();
     for (const s of game.team) s.charging = 0;
     keys.clear();
@@ -376,6 +381,21 @@ async function boot() {
     }
     else show('PAUSED', '继续游戏');
   }
+  const coarse = matchMedia('(any-pointer: coarse)');
+  function fitScene() {
+    const wide = panel.hidden && coarse.matches && innerWidth > innerHeight && (!game.partner || renderer.viewer !== undefined);
+    const ratio = innerWidth / innerHeight;
+    const width = wide ? Math.min((assets.room.size[0] - 2) * 32, Math.round(480 * ratio)) : 640;
+    const height = wide ? Math.round(width / ratio) : 480;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      draw();
+    }
+  }
+  // WebKit may update layout and orientation in separate phases of a rotation.
+  window.addEventListener('resize', () => requestAnimationFrame(fitScene));
+  window.visualViewport?.addEventListener('resize', () => requestAnimationFrame(fitScene));
   function show(label: string, action: string) {
     running = false;
     mixer.stop();
@@ -385,6 +405,8 @@ async function boot() {
     rules.hidden = !!game.ticks && !game.result;
     network.hidden = online || mode.value !== 'coop' || rules.hidden;
     panel.hidden = false;
+    fitScene();
+    if (net) draw();
     panel.scrollTop = 0;
     title.textContent = label;
     summary.textContent = label && (game.ticks || game.target)
@@ -409,6 +431,7 @@ async function boot() {
     elapsed = 0;
     running = true;
     panel.hidden = true;
+    fitScene();
   }
   button.onclick = () => {
     if (!net) return start();
@@ -564,7 +587,13 @@ async function boot() {
             held: finger.held || (coop ? held(p1.shoot) : down(p2.shoot, p1.shoot)),
             weapon,
           };
-          if (net) net.input(input);
+          if (net) {
+            const sequence = net.input(input);
+            if (renderer.viewer !== undefined && game.ticks > 0 && sequence) {
+              preview.record(sequence, input, now);
+              if (input.x || input.y) needsDraw = true;
+            }
+          }
           else meter.update(() => game.step(input, coop ? {
             x: +held(p2.right) - +held(p2.left),
             y: +held(p2.down) - +held(p2.up),
@@ -583,6 +612,10 @@ async function boot() {
         }
         if (!net) drawScene();
         if (ending >= 16) show(game.result, '重新开始');
+      }
+      if (net && needsDraw) {
+        needsDraw = false;
+        preview.draw(game,net.index,now,drawScene);
       }
     }
     requestAnimationFrame(frame);
@@ -627,6 +660,7 @@ async function boot() {
       document.querySelector('#netinfo')!.textContent ?? '',
     ]);
     net = connectRoom(onlineCode, {
+      acknowledged: seq => preview.acknowledge(seq),
       capacity: [3,4].includes(requestedCapacity) ? requestedCapacity : 2,
       preferred: isCharacter(preferred) ? preferred : undefined,
       roster(players, canChoose, seats, limit) {
@@ -675,13 +709,15 @@ async function boot() {
         resetMeter();
         running = true;
         panel.hidden = true;
+        fitScene();
         elapsed = 0;
         previous = performance.now();
       },
       state(state) {
         applySnapshot(game, state);
         renderer.stamp(game, state.floorHistory);
-        if (running && !document.hidden) drawScene();
+        // Multiple packets delivered together only need one canvas paint.
+        if (running && !document.hidden) needsDraw = true;
         else draw();
         if (running && !document.hidden) for (const id of game.sounds) mixer.play(id);
       },

@@ -33,14 +33,22 @@ with sync_playwright() as pw:
         page.locator("button").tap()
         page.screenshot(path=f".local/touch-{w}.png")
         canvas = page.locator("canvas").first.bounding_box()
-        assert abs(canvas["width"]/canvas["height"]-4/3)<.01
+        if w > h:
+            assert abs(canvas['width']-w)<1 and abs(canvas['height']-h)<1
+            ratio = page.locator('canvas').first.evaluate('c=>c.width/c.height')
+            assert abs(ratio - w/h) < .01
+        else:
+            assert abs(canvas["width"]/canvas["height"]-4/3)<.01
         footer = page.locator("footer").bounding_box()
         assert footer["y"] + footer["height"] <= h
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         for selector in ['canvas','#stick','#shoot','#cycle','#pause-touch']:
             box = page.locator(selector).first.bounding_box()
+            if selector == 'canvas' and w > h: continue
             assert box['x']>=left and box['y']>=top and box['x']+box['width']<=w-right+.1 and box['y']+box['height']<=h-bottom+.1, (selector,w,box)
-            if selector!='canvas':
+            if selector!='canvas' and w > h:
+                assert float(page.locator(selector).evaluate('e=>getComputedStyle(e).opacity')) < 1
+            elif selector!='canvas':
                 assert (box['y'] >= canvas['y']+canvas['height'] or
                         box['x']+box['width'] <= canvas['x'] or box['x'] >= canvas['x']+canvas['width']), (selector,w,box)
         page.locator("#cycle").tap()

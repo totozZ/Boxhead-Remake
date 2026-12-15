@@ -17,6 +17,11 @@ export function bindTouch(pause: () => void) {
         2 * (e.clientY - r.top) / r.height - 1);
       if (pos) knob.style.transform = 'translate(' + pos.x * 66 + '%, ' + pos.y * 66 + '%)';
     }
+    // Cancel WebKit's synthesized double-tap gesture only inside gameplay controls.
+    zone.addEventListener('touchend', e => {
+      if (e.cancelable) e.preventDefault();
+    }, {passive:false});
+    zone.ondblclick = e => e.preventDefault();
     zone.onpointerdown = e => {
       e.preventDefault();
       zone.setPointerCapture(e.pointerId);

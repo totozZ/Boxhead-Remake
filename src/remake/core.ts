@@ -193,6 +193,7 @@ export class Game {
   private rewardSeed: number;
   private wallSoundSeed: number;
   private voiceSeed: number;
+  private voiced = false;
   readonly target: number;
   readonly team: PlayerState[] = [];
   get player() { return this.team[0].actor; }
@@ -396,6 +397,7 @@ export class Game {
   }
   private beginWave(wave: number) {
     this.wave = wave;
+    this.voiced = false;
     // CUpgrades builds its spawn tables before State_InitWorld changes FPS.
     this.rules = waveRules(wave);
     this.devils = devilRules(this.devilsEnabled ? wave : 1);
@@ -456,7 +458,23 @@ export class Game {
       free(x + r, y + r)
     );
   }
-  private move(dx: number, dy: number, p = this.player, impact = false) {
+  // Render-only movement uses a detached actor and the latest authoritative contacts.
+  previewMovement(state: PlayerState, steps: readonly Pick<Input,'x' | 'y'>[]) {
+    const source = state.actor;
+    if (!source.hp || source.wait || source.impact || !steps.length) return state;
+    const p = Object.assign(new Actor(source.x,source.y,'player'), source);
+    for (const {x,y} of steps) {
+      const oldX = p.x, oldY = p.y;
+      if (x || y) p.dir = direction(x,y);
+      this.move(x * 0.16, y * 0.16, p, false, source);
+      const action = oldX === p.x && oldY === p.y ? 'Stand' : 'Walk';
+      const period = this.room.origins?.[state.weapon + '/' + action]?.[p.dir]?.length || (action === 'Stand' ? 1 : 8);
+      p.frame = action === p.action ? (p.frame + .32) % period : 0;
+      p.action = action;
+    }
+    return Object.assign(new PlayerState(p), state, {actor:p});
+  }
+  private move(dx: number, dy: number, p = this.player, impact = false, source = p) {
     const escape = this.placement.get(p);
     const r = p.radius * (impact ? 1 : 0.85);
     let x = p.x + dx,
@@ -468,7 +486,7 @@ export class Game {
         p === this.player && !this.partner ? this.enemies : [...this.team.map((s) => s.actor), ...this.enemies];
       // PlayerCollide skips Mapwho only on voluntary movement.
       for (const z of impact || this.collisions ? contacts : []) {
-        if (z === p || z.hp <= 0) continue;
+        if (z === source || z.hp <= 0) continue;
         const dist = Math.hypot(x - z.x, y - z.y);
         const gap = p.radius + z.radius;
         if (dist >= gap) continue;
@@ -645,10 +663,15 @@ export class Game {
     applyMilestones(this.team, old, this.best);
     this.decay = comboTicks(this.multiplier, this.rate);
   }
+  // A single shared voice cue for the whole wave, including attacks against walls.
+  private enemyVoice(id: number) {
+    if (this.voiced) return;
+    this.voiced = true;
+    this.sounds.push(id);
+  }
   private recordKill(z: Actor) {
-    // One quiet vocalization on death, never on a nonlethal hit.
     this.voiceSeed = (Math.imul(1664525, this.voiceSeed) + 1013904223) >>> 0;
-    this.sounds.push(542 + (this.voiceSeed >>> 30));
+    this.enemyVoice(542 + (this.voiceSeed >>> 30));
     this.kills++;
     this.waveKills++;
     this.setMultiplier(this.multiplier + 1);
@@ -1260,7 +1283,7 @@ export class Game {
       z.target = undefined;
       z.dir = direction(dx, dy);
       z.animate('Zombie_Attack', 0);
-      this.sounds.push(546);
+      this.enemyVoice(546);
       return;
     }
     const cell = this.key(x, y);
@@ -1279,7 +1302,7 @@ export class Game {
           z.wait = 10;
         } else {
           z.animate('Zombie_Attack', 0);
-          this.sounds.push(546);
+          this.enemyVoice(546);
         }
         return;
       }

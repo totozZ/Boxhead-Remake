@@ -219,7 +219,7 @@ export function attachRooms(server: Server, loadMap = localMap, authorized?: (re
       if (m.type === 'input' && seat.ready && [-1,0,1].includes(m.x) && [-1,0,1].includes(m.y)) {
         // Frame references are based on this server, independent of clock skew.
         if (m.epoch !== room.epoch || !Number.isSafeInteger(m.seq) || m.seq <= seat.sequence ||
-            !Number.isSafeInteger(m.frame) || m.frame > room.frame || m.frame < Math.max(0, room.frame - 12)) {
+            !Number.isSafeInteger(m.frame) || m.frame > room.frame || m.frame < Math.max(0, room.frame - (room.capacity > 2 ? 16 : 12))) {
           seat.stale++;
           return;
         }
@@ -261,14 +261,15 @@ export function attachRooms(server: Server, loadMap = localMap, authorized?: (re
         logicMs += performance.now() - before;
         steps++;
       }
-      const data = JSON.stringify({ type: 'state', epoch: r.epoch, frame: ++r.frame, state: snapshot(g) });
+      const data = JSON.stringify({ type: 'state', epoch: r.epoch, frame: ++r.frame,
+        ack: r.capacity > 2 ? r.seats.map(s => s.sequence) : undefined, state: snapshot(g) });
       let packed: Buffer | undefined;
       for (const s of r.seats) {
         if (s.departed) continue;
         s.input.cancel = undefined;
         s.input.fire = false;
         s.input.weapon = undefined;
-        if (s.socket!.bufferedAmount >= 131072) continue;
+        if (s.socket!.bufferedAmount >= (r.capacity > 2 ? 16384 : 131072)) continue;
         if (s.compressed && data.length >= 512) {
           if (!packed) {
             // Every packet decodes independently. All seats share one compression pass.
