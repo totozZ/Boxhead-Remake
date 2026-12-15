@@ -156,4 +156,18 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: Recorded command exited with code 0.
 - Links: W-007
 
+## TR-20261215-012
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T11:57:37+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 870491e49e89e440d13e381e37249e90d57a1920 (dirty working tree)
+- Work: W-008
+- Command: ["python","-X","utf8","tests/playtest.py"]
+- Exit code: 0
+- Procedure: Execute the recorded command from the project root.
+- Result: Passed
+- Evidence: Recorded command exited with code 0.
+- Links: W-008
+
 <!-- project-plan-orchestrator:tests:end -->

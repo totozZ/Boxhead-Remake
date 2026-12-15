@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { connectRoom, roomURL } from './online';
+import { bindFeedback } from './feedback';
 import { FrameMeter } from './frame-meter';
 import { inviteCode } from './invite';
 import { captions, isCharacter } from './characters';
@@ -617,12 +618,21 @@ async function boot() {
     const preferred = savedSelection().onlineCharacter;
     title.textContent = '正在连接';
     controls.textContent = '方向键或 WASD 移动　空格或斜杠射击　P 全员暂停';
+    let population = 0;
+    const closeFeedback = bindFeedback(() => [
+      number + ' / ' + name + ' · ' + game.difficulty.label +
+        (population ? ' · ' + population + ' 人 · P' + (net!.index + 1) : ' · 未入房'),
+      '第 ' + game.wave + ' 波 · ' + game.ticks + ' 帧 · 得分 ' + game.score,
+      meter.label,
+      document.querySelector('#netinfo')!.textContent ?? '',
+    ]);
     net = connectRoom(onlineCode, {
       capacity: [3,4].includes(requestedCapacity) ? requestedCapacity : 2,
       preferred: isCharacter(preferred) ? preferred : undefined,
       roster(players, canChoose, seats, limit) {
         const index = net!.index;
         const other = players[1-index];
+        population = seats.filter(status => status !== 'left').length;
         renderer.roster = players;
         renderer.viewer = limit > 2 ? index : undefined;
         renderer.character = players[0];
@@ -655,6 +665,7 @@ async function boot() {
         button.hidden = !action;
       },
       start(reset) {
+        closeFeedback?.();
         clear();
         if (reset) {
           game = newGame();

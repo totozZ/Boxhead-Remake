@@ -267,6 +267,14 @@
     #back { color: #eee; text-decoration: none; font-weight: bold; }
     #back:hover { color: #ff6257; }
     main:has(#panel[hidden]) #back { visibility: hidden; }
+    main:has(#panel[hidden]) #feedback, header:has(#feedback:not([hidden])) h1 { display: none; }
+    #feedback, #feedback-copy input {
+      cursor: pointer; background: #162832; color: white; border: 1px solid #58c8ec;
+      padding: 8px; min-height: 38px;
+    }
+    #feedback-copy { width: min(95vw, 460px); background: #161616; color: white; border: 1px solid #555; }
+    #feedback-copy textarea { display: block; width: 100%; height: min(45dvh, 280px); margin: 8px 0; font-size: 16px; }
+    #feedback-copy::backdrop { background: #000b; }
     #bindings { background: #161616; color: white; border: 1px solid #555; width: min(410px, 95vw); }
     #bindings::backdrop { background: #000b; }
     .key-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; gap: 6px; text-align: center; }
@@ -424,6 +432,7 @@
   <main>
     <header>
       <h1>BOXHEAD <em>REMAKE</em></h1>
+      <input type="button" id="feedback" value="复制反馈模板" hidden />
       <a id="back" href="./">‹ 主菜单</a>
       <b>12 / FOREST BOX · 僵尸与恶魔</b>
     </header>
@@ -493,6 +502,11 @@
       <div id="shoot">射击</div><div id="cycle">切换</div>
       <input type="button" id="pause-touch" value="暂停" />
     </div>
+    <dialog id="feedback-copy" aria-label="手动复制反馈">
+      请复制下方内容，补充问题后发给房主
+      <textarea readonly aria-label="内测反馈模板"></textarea>
+      <input type="button" value="关闭" />
+    </dialog>
     <dialog id="bindings" aria-label="按键设置">
       <div class="key-grid"><b>操作</b><b>P1</b><b>P2</b></div>
       <p role="status"></p>

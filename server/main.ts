@@ -52,7 +52,7 @@ if (trial) {
   const html = files.get('/index.html')!.toString();
   const version = createHash('sha256').update(html).digest('hex').slice(0,8);
   files.set('/index.html',Buffer.from(html.replace('<title>',
-    '<meta name="playtest" content="' + trial.access + '"><title>').replace('2–4 人联机 · ONLINE','2–4 人联机 · ' + version)));
+    '<meta name="playtest" data-version="' + version + '" content="' + trial.access + '"><title>').replace('2–4 人联机 · ONLINE','2–4 人联机 · ' + version)));
   console.log('网页版本 ' + version);
 }
 const maps = Array.from({length:18}, (_, i): Room => {
