@@ -615,7 +615,8 @@ async function boot() {
         mine.value = players[index];
         mine.disabled = !canChoose;
         teammate.textContent = limit > 2 && players.length > 1
-          ? players.map((name,i) => i === index ? '' : 'P' + (i+1) + ' ' + captions[name] + ' ' +
+          ? players.map((name,i) => i === index ? '' : seats[i] === 'left' ? 'P' + (i+1) + ' 已离开' :
+              'P' + (i+1) + ' ' + captions[name] + ' ' +
               (seats[i] === 'ready' ? '已准备' : seats[i] === 'offline' ? '离线' : '等待')).filter(Boolean).join('\n')
           : '队友 ' + (other ? captions[other] : '—');
         roster.hidden = false;

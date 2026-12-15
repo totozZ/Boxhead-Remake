@@ -14,11 +14,12 @@ const retentionMs = 30000;
 function remaining(r: Room, now = Date.now()) {
   let ms = Infinity;
   for (const seat of r.seats) {
-    if (!seat.socket) ms = Math.min(ms, seat.last + retentionMs - now);
+    if (!seat.departed && !seat.socket) ms = Math.min(ms, seat.last + retentionMs - now);
   }
   return ms === Infinity ? undefined : Math.max(0,Math.ceil(ms / 1000));
 }
 type Seat = {
+  departed?: boolean;
   character: Character;
   checkpointEpoch?: number;
   compressed?: boolean;
@@ -26,6 +27,13 @@ type Seat = {
   key: string; socket?: WebSocket; ready: boolean; input: Input; last: number; lastInput: number; sequence: number; stale: number;
 };
 type Room = { capacity: 2 | 3 | 4; code: string; seats: Seat[]; game?: Game; finished: boolean; ending: number; floor: FloorMarks[]; epoch: number; frame: number };
+function occupied(r: Room) {
+  return r.seats.filter(s => !s.departed);
+}
+function allReady(r: Room) {
+  const players = occupied(r);
+  return players.length >= 2 && players.every(s => s.socket && s.ready);
+}
 // Frame zero is reserved for negotiated lobby checkpoints. Live frames start at one.
 function pack(data: string, frame: number) {
   const prefix = Buffer.allocUnsafe(4);
@@ -60,6 +68,29 @@ export function attachRooms(server: Server, loadMap = localMap, authorized?: (re
     rooms.delete(r.code);
     for (const s of r.seats) s.socket?.close(4001, reason);
   }
+  function depart(r: Room, seat: Seat, reason: 'guest-left' | 'expired') {
+    const index = r.seats.indexOf(seat);
+    if (!index || r.capacity === 2 || (r.game && occupied(r).length <= 2)) {
+      closeRoom(r, reason);
+      return false;
+    }
+    seat.departed = true;
+    seat.socket?.close(4001, reason);
+    seat.socket = undefined;
+    r.game?.retireGuest(index);
+    // A roster change invalidates pending ready messages and the paused checkpoint.
+    r.epoch++;
+    for (const s of r.seats) s.ready = false;
+    lobby(r);
+    return true;
+  }
+  function expire(r: Room, now = Date.now()) {
+    for (const seat of r.seats) {
+      if (!seat.departed && !seat.socket && now - seat.last >= retentionMs &&
+          !depart(r, seat, 'expired')) return false;
+    }
+    return true;
+  }
   function lobby(r: Room) {
     // Include the final frame even when the normal stream skipped a busy socket.
     // The game stays frozen until start increments epoch. Each ordered connection
@@ -75,7 +106,7 @@ export function attachRooms(server: Server, loadMap = localMap, authorized?: (re
         checkpoint ??= { ...snapshot(r.game), floorHistory: r.floor };
         s.checkpointEpoch = r.epoch;
       }
-      const data = JSON.stringify({ type: 'lobby', capacity: r.capacity, checkpoint: needsState ? checkpoint : undefined, epoch: r.epoch, frame: r.frame, seats: r.seats.map(p => !p.socket ? 'offline' : p.ready ? 'ready' : 'waiting'),
+      const data = JSON.stringify({ type: 'lobby', capacity: r.capacity, checkpoint: needsState ? checkpoint : undefined, epoch: r.epoch, frame: r.frame, seats: r.seats.map(p => p.departed ? 'left' : !p.socket ? 'offline' : p.ready ? 'ready' : 'waiting'),
         seconds, characters: r.seats.map(p => p.character), canChoose: !s.ready && (!r.game || r.finished),
         finished: r.finished, ticks: r.game?.ticks ?? 0, score: r.game?.score ?? 0 });
       s.socket.send(needsState && s.compressLobby && data.length >= 512 ? pack(data, 0) : data);
@@ -103,19 +134,18 @@ export function attachRooms(server: Server, loadMap = localMap, authorized?: (re
         }
         const r = rooms.get(code);
         if (!r) return ws.close(4000, 'missing');
-        if (remaining(r) === 0) {
-          closeRoom(r,'expired');
-          return ws.close(4000,'expired');
-        }
-        let s = r.seats.find(p => p.key === m.key);
+        if (!expire(r)) return ws.close(4000,'expired');
+        let s = r.seats.find(p => !p.departed && p.key === m.key);
         if (!s) {
           if (m.key) return ws.close(4000, 'expired');
-          if (r.seats.length >= r.capacity) return ws.close(4000, 'full');
+          if (occupied(r).length >= r.capacity) return ws.close(4000, 'full');
           if (r.game) return ws.close(4000, 'started');
           if (r.capacity > 2 && m.maxPlayers !== 4) return ws.close(4000, 'version');
           const character = isCharacter(m.character) ? m.character : r.seats.length ? 'Bond' : 'Swat';
           s = { character, key: randomBytes(20).toString('hex'), input: idle(), lastInput: 0, sequence: 0, stale: 0, last: Date.now(), ready: false };
-          r.seats.push(s);
+          const vacancy = r.seats.findIndex(p => p.departed);
+          if (vacancy === -1) r.seats.push(s);
+          else r.seats[vacancy] = s;
         }
         if (s.socket) {
           // A replacement may arrive before the old TCP connection reports closure.
@@ -138,7 +168,10 @@ export function attachRooms(server: Server, loadMap = localMap, authorized?: (re
       seat.last = Date.now();
       if (m.type === 'ping') return send(ws, { type: 'pong', time: m.time, frame: room.frame,
         epoch: room.epoch, stale: seat.stale, seconds: remaining(room) });
-      if (m.type === 'leave') return closeRoom(room, seat === room.seats[0] ? 'host-left' : 'guest-left');
+      if (m.type === 'leave') {
+        if (seat === room.seats[0]) return closeRoom(room, 'host-left');
+        return depart(room, seat, 'guest-left');
+      }
       if (m.type === 'character') {
         if (seat.ready || (room.game && !room.finished) || !isCharacter(m.character) || seat.character === m.character) return;
         seat.character = m.character;
@@ -147,21 +180,22 @@ export function attachRooms(server: Server, loadMap = localMap, authorized?: (re
       if (m.type === 'pause') {
         // A backgrounded spectator in the lobby must not cancel the other seat's readiness.
         if (!seat.ready) return;
-        for (const s of room.seats) s.ready = false;
+        if (room.capacity > 2 && !allReady(room)) seat.ready = false;
+        else for (const s of room.seats) s.ready = false;
         lobby(room);
       }
       if (m.type === 'unready') {
         // A delayed lobby click must never pause an already started round.
         if (!seat.ready || m.epoch !== room.epoch ||
-            (room.seats.length >= 2 && room.seats.every(s => s.ready))) return;
+            allReady(room)) return;
         seat.ready = false;
         return lobby(room);
       }
       if (m.type === 'ready' && !seat.ready) {
-        if (room.seats.some(s => !s.socket) || (m.epoch !== undefined && m.epoch !== room.epoch)) return;
+        if (room.seats.some(s => !s.departed && !s.socket) || (m.epoch !== undefined && m.epoch !== room.epoch)) return;
         seat.ready = true;
         lobby(room);
-        if (room.seats.length < 2 || !room.seats.every(s => s.ready && s.socket)) return;
+        if (!allReady(room)) return;
         if (!room.game || room.finished) {
           const id = Number(room.code.slice(0, 2));
           try {
@@ -169,6 +203,8 @@ export function attachRooms(server: Server, loadMap = localMap, authorized?: (re
               { coop: true, onlinePlayers: room.capacity > 2 ? room.seats.length as 2 | 3 | 4 : undefined,
                 difficulty: Number(room.code[2]) });
           } catch { return closeRoom(room, 'map'); }
+          for (const [index, player] of room.seats.entries())
+            if (player.departed) room.game.retireGuest(index);
           room.floor.length = 0;
           room.finished = false;
           room.ending = 0;
@@ -211,13 +247,10 @@ export function attachRooms(server: Server, loadMap = localMap, authorized?: (re
     let steps = 0, logicMs = 0;
     for (const r of rooms.values()) {
       const now = Date.now();
-      if (remaining(r,now) === 0) {
-        closeRoom(r, 'expired');
-        continue;
-      }
+      if (!expire(r,now)) continue;
       for (const s of r.seats) if (now - s.last > 10000) s.socket?.terminate();
       const g = r.game;
-      if (!g || r.finished || !r.seats.every(s => s.socket && s.ready)) continue;
+      if (!g || r.finished || !allReady(r)) continue;
       // A suspended phone can stop delivering input before its socket times out.
       for (const s of r.seats) if (now - s.lastInput > 500) s.input = { ...idle(), cancel: true };
       const before = measure ? performance.now() : 0;
@@ -231,6 +264,7 @@ export function attachRooms(server: Server, loadMap = localMap, authorized?: (re
       const data = JSON.stringify({ type: 'state', epoch: r.epoch, frame: ++r.frame, state: snapshot(g) });
       let packed: Buffer | undefined;
       for (const s of r.seats) {
+        if (s.departed) continue;
         s.input.cancel = undefined;
         s.input.fire = false;
         s.input.weapon = undefined;

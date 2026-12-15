@@ -165,6 +165,7 @@ export class PlayerState {
   shield = 0;
   deaths = 0;
   respawn = 0;
+  departed?: boolean;
   constructor(readonly actor: Actor) {}
   cooldown = 0;
   shot?: {
@@ -1374,7 +1375,20 @@ export class Game {
       }
     }
   }
+  // Keep the seat index stable for existing world objects and reconnecting peers.
+  retireGuest(index: number) {
+    const state = this.team[index];
+    if (!this.independent || index <= 0 || !state || state.departed) return;
+    state.departed = true;
+    state.actor.hp = 0;
+    state.actor.animate('Dead', 0);
+    state.respawn = state.charging = 0;
+    state.shot = undefined;
+    this.placement.delete(state.actor);
+    this.devices = this.devices.filter(d => d.owner !== index || d.slot !== 9 || d.timer >= 0);
+  }
   private fallen(state: PlayerState) {
+    if (state.departed) return;
     const p = state.actor;
     state.shot = undefined;
     this.placement.delete(p);

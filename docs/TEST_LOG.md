@@ -72,4 +72,32 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: Recorded command exited with code 0.
 - Links: W-003
 
+## TR-20261215-006
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T11:46:58+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 0b995f492510aaad31ef297b0b2ecec86059f46f (dirty working tree)
+- Work: W-005
+- Command: ["python","-X","utf8","tests/departure.py"]
+- Exit code: 1
+- Procedure: Execute the recorded command from the project root.
+- Result: Failed
+- Evidence: Recorded command exited with code 1.
+- Links: W-005
+
+## TR-20261215-007
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T11:47:46+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 0b995f492510aaad31ef297b0b2ecec86059f46f (dirty working tree)
+- Work: W-005
+- Command: ["python","-X","utf8","tests/departure.py"]
+- Exit code: 0
+- Procedure: Execute the recorded command from the project root.
+- Result: Passed
+- Evidence: Recorded command exited with code 0.
+- Links: W-005
+
 <!-- project-plan-orchestrator:tests:end -->

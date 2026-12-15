@@ -151,13 +151,14 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         offlineTitle = offline ? label : '';
         shownSeconds = Infinity;
         if (offline && Number.isInteger(m.seconds) && m.seconds >= 0) return showRemaining(m.seconds);
-        const others = m.seats.filter((_: string,i: number) => i !== index);
+        const others = m.seats.filter((status: string,i: number) => i !== index && status !== 'left');
         const allReady = others.length > 0 && others.every((s: string) => s === 'ready');
         capacity = m.capacity ?? 2;
         const group = capacity > 2;
         hooks.lobby(label, '你是 P' + (index + 1) + '　' +
           (offline ? '等待断线重连' : !others.length ? '等待好友加入' : allReady ? '队友已准备' : '队友未准备') +
-          (ready ? '　已准备' : '') + (group ? '\n' + m.seats.length + '/' + m.capacity + ' 人 · 至少两人，全员准备开局' : '\n联机采用标准速度和规则，使用本机移动与射击键'),
+          (ready ? '　已准备' : '') + (group ? '\n' + (others.length + 1) + '/' + m.capacity + ' 人 · ' +
+            (m.finished ? '全员准备再开' : m.ticks ? '全员准备继续' : '至少两人，全员准备开局') : '\n联机采用标准速度和规则，使用本机移动与射击键'),
           offline || (ready && allReady) ? '' : ready ? '取消准备' :
             m.finished ? '再来一局' : m.ticks ? '准备继续' : '准备');
       } else if (m.type === 'start') {
@@ -178,7 +179,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         gaps += m.frame - frame - 1;
         frame = m.frame;
         frames++;
-        entities = m.state.enemies.length + (m.state.team?.length ?? 2);
+        entities = m.state.enemies.length + (m.state.team?.filter((s: {departed?: boolean}) => !s.departed).length ?? 2);
         last = m.state.ticks;
         // Preserve the final scene while the pause travels to the host.
         hooks.state(pausing ? {...m.state, sounds: []} : m.state);

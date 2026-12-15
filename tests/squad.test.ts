@@ -34,3 +34,19 @@ it('revives three players by the sole survivor P4 and freezes a full wipe', () =
   expect(g.result).toBe('GAME OVER');
   expect(g.ticks).toBe(1);
 });
+
+it('keeps a retired seat out of revival and the final survival count', () => {
+  const g = new Game(map,12,0,{onlinePlayers:4});
+  g.retireGuest(1);
+  g.retireGuest(0);
+  for (let i = 0; i < 180; i++) g.step(idle, {...idle,x:1}, idle, idle);
+  expect(g.team[1].actor.hp).toBe(0);
+  expect(g.team[1].respawn).toBe(0);
+  expect(g.team[0].actor.hp).toBeGreaterThan(0);
+  expect(g.team[3].actor.hp).toBeGreaterThan(0);
+  const view = new Game(map);
+  applySnapshot(view, JSON.parse(JSON.stringify(snapshot(g))));
+  expect(view.team[1].departed).toBe(true);
+  for (const i of [0,2,3]) g.team[i].actor.hp = 0;
+  expect(g.result).toBe('GAME OVER');
+});
