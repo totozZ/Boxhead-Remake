@@ -250,6 +250,7 @@ async function boot() {
     return card;
   }
   const capacity = document.querySelector<HTMLSelectElement>('#capacity')!;
+  if (document.querySelector('meta[name="playtest"]')) capacity.value = '4';
   capacity.onchange = () => updateLinks();
   const partnerCard = portrait(skin2.selectedIndex);
   partnerChoice.prepend(partnerCard);

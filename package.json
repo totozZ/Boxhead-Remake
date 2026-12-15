@@ -11,6 +11,7 @@
     "extract": "python tools/extraction/extract.py",
     "remake": "vite --config vite.remake.ts",
     "build:server": "esbuild server/main.ts --bundle --platform=node --target=node22 --outfile=.local/host/game.cjs",
+    "playtest": "npm run build:remake && node .local/host/game.cjs --playtest",
     "serve:remake": "node .local/host/game.cjs",
     "lan": "node tools/lan.mjs",
     "preview:remake": "vite preview --config vite.remake.ts --port 4174 --strictPort",

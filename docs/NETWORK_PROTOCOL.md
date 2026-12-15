@@ -1,5 +1,7 @@
 # 网络协议 · 网页 2～4 人回环验证
 
+Playtest 模式先用临时网址取得本次服务的 Cookie，再连接同源 /play。访问码不同于单席重连 key。普通独立服务和 Vite 不启用此入口。
+
 当前独立版由 Node 服务端按 25 Hz 推进世界，客户端提交输入、接收快照并本地绘制。支持 WebSocket、回环 WSS、快照压缩、暂停和断线恢复。参考版 PeerJS 仅供对照。当前协议和实测限制见 [ONLINE.md](ONLINE.md)。
 
 网页 join 声明 maxPlayers=4。三位建房码可附 capacity=2、3 或 4，缺省 2。九位邀请码沿用原格式。容量大于 2 的房间只接受声明支持四人的新网页，旧端继续使用双人房。seat.index 从 0 开始，lobby.capacity 表示上限，seats、characters 与快照 team 按相同顺序排列。重连 key 仅存历史条目。

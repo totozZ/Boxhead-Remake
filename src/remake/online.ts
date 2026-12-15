@@ -32,7 +32,10 @@ export function connectRoom(code: string, hooks: RoomHooks) {
       const share = matchMedia('(any-pointer: coarse)').matches && typeof navigator.share === 'function';
       invite.value = share ? '分享邀请' : '复制邀请链接';
       invite.onclick = async () => {
-        const link = new URL(roomURL(code), location.href).href;
+        const target = new URL(roomURL(code), location.href);
+        const access = document.querySelector<HTMLMetaElement>('meta[name="playtest"]')?.content;
+        if (access) target.searchParams.set('access',access);
+        const link = target.href;
         if (share) {
           try {
             await navigator.share({title:(room.capacity > 2 ? 'Boxhead 多人合作 · ' : 'Boxhead 双人合作 · ')+code, url:link});

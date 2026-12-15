@@ -4,19 +4,23 @@ import { networkInterfaces } from 'node:os';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
 import { readBundle } from '../tools/extraction/bundle';
+import { playtest } from './playtest';
+import { createHash } from 'node:crypto';
 import { attachRooms } from './rooms';
 import { discovery } from './discovery';
 import { privateIPv4, roomPort } from '../src/remake/lan';
 import type { Room } from '../src/remake/core';
 
 const root = resolve(process.env.BOXHEAD_WEB || 'dist-remake');
+const trial = process.argv[2] === '--playtest' ? playtest(process.argv.includes('--public')) : undefined;
 const lan = process.argv[2] === '--lan';
 const host = lan ? process.argv[3] : '127.0.0.1';
 const nic = Object.values(networkInterfaces()).flat().find(n => n?.address === host && n.family === 'IPv4');
 if (lan && (!nic || nic.internal || !privateIPv4(host))) throw Error('请选择本机局域网 IPv4 地址');
 const { BOXHEAD_CERT: cert, BOXHEAD_KEY: key } = process.env;
+if (trial && (cert || key)) throw Error('内测入口使用本机 HTTP，请先清除 BOXHEAD_CERT 和 BOXHEAD_KEY');
 if (!!cert !== !!key || (lan && cert)) throw Error('独立 HTTPS 模式需同时配置证书与密钥，局域网发现模式使用 HTTP');
-const port = lan ? roomPort : Number(process.env.BOXHEAD_PORT ?? roomPort);
+const port = trial ? 0 : lan ? roomPort : Number(process.env.BOXHEAD_PORT ?? roomPort);
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('端口无效');
 
 // Cache one build in memory so a running match never mixes two versions.
@@ -32,6 +36,13 @@ for (const entry of readdirSync(join(root,'assets'), {withFileTypes:true})) {
 }
 for (const [name,data] of readBundle(join(root,'remake-assets'),'web'))
   files.set('/remake-assets/'+name,data);
+if (trial) {
+  const html = files.get('/index.html')!.toString();
+  const version = createHash('sha256').update(html).digest('hex').slice(0,8);
+  files.set('/index.html',Buffer.from(html.replace('<title>',
+    '<meta name="playtest" content="' + trial.access + '"><title>').replace('2–4 人联机 · ONLINE','2–4 人联机 · ' + version)));
+  console.log('网页版本 ' + version);
+}
 const maps = Array.from({length:18}, (_, i): Room => {
   const file = '/remake-assets/room' + (i === 11 ? '' : '-' + (i+1)) + '.json';
   const bytes = files.get(file);
@@ -48,6 +59,7 @@ const serve: RequestListener = (req,res) => {
   const file = path === '/' ? '/index.html' : path;
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control','no-cache');
+  if (trial && !trial.allow(req,res)) return;
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405,{Allow:'GET, HEAD'}).end();
     return;
@@ -67,10 +79,11 @@ const server = cert && key
 server.on('upgrade', (req,socket) => {
   if (req.url !== '/play') socket.destroy();
 });
-const rooms = attachRooms(server, id => ({...maps[id-1], origins, devilHands}));
+const rooms = attachRooms(server, id => ({...maps[id-1], origins, devilHands}), trial?.authorized);
 server.listen(port, host, () => {
   const address = server.address();
   if (!address || typeof address === 'string') throw Error('未能读取监听地址');
+  if (trial) return trial.start('http://' + host + ':' + address.port, stop);
   console.log((cert ? 'https' : 'http') + '://' + host + ':' + address.port + '/');
   if (lan && nic) {
     const udp = discovery(host, nic.netmask);
@@ -83,5 +96,7 @@ function stop() {
   server.close();
   server.closeAllConnections();
 }
-process.once('SIGTERM',stop);
-process.once('SIGINT',stop);
+if (!trial) {
+  process.once('SIGTERM',stop);
+  process.once('SIGINT',stop);
+}

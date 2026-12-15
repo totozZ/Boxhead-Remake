@@ -2,7 +2,7 @@ import { deflateRawSync } from 'node:zlib';
 import { channel } from 'node:diagnostics_channel';
 import { randomBytes, randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import type { Server } from 'node:http';
+import type { IncomingMessage, Server } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Game, isSlot, type Input, type Room as MapData } from '../src/remake/core';
 import { snapshot, recordFloor, type FloorMarks } from '../src/remake/snapshot';
@@ -43,11 +43,12 @@ function localMap(id: number): MapData {
   return { ...map, origins, devilHands };
 }
 
-export function attachRooms(server: Server, loadMap = localMap) {
+export function attachRooms(server: Server, loadMap = localMap, authorized?: (req: IncomingMessage) => boolean) {
   const hub = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   const rooms = new Map<string, Room>();
   server.on('upgrade', (req, socket, head) => {
     if (req.url !== '/play') return;
+    if (authorized && !authorized(req)) return socket.destroy();
     if (hub.clients.size >= 160) return socket.destroy();
     // Native SocketTask may omit Origin. Browsers must still be same-origin.
     const native = !req.headers.origin && req.headers['sec-websocket-protocol'] === 'boxhead-v1';

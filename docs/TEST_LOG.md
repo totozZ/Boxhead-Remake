@@ -30,4 +30,46 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: 145 tests, 18 maps, 2/3/4 Chromium contexts resumed and rematched, 32 loopback clients matched 160 frames each at >=24.97 Hz. Classic modes, WSS, simulated touch and network regressions passed. No WAN or hardware.
 - Links: W-002
 
+## TR-20261215-003
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T11:36:04+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: a21ae8ecdce4888edc3ec825ea85962c264ebad8 (dirty working tree)
+- Work: W-003
+- Command: ["python","-X","utf8","tests/playtest.py"]
+- Exit code: 1
+- Procedure: Execute the recorded command from the project root.
+- Result: Failed
+- Evidence: Recorded command exited with code 1.
+- Links: W-003
+
+## TR-20261215-004
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T11:36:26+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: a21ae8ecdce4888edc3ec825ea85962c264ebad8 (dirty working tree)
+- Work: W-003
+- Command: ["python","-X","utf8","tests/playtest.py"]
+- Exit code: 0
+- Procedure: Execute the recorded command from the project root.
+- Result: Passed
+- Evidence: Recorded command exited with code 0.
+- Links: W-003
+
+## TR-20261215-005
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T11:36:56+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: a21ae8ecdce4888edc3ec825ea85962c264ebad8 (dirty working tree)
+- Work: W-003
+- Command: ["python","-X","utf8","tests/playtest.py"]
+- Exit code: 0
+- Procedure: Execute the recorded command from the project root.
+- Result: Passed
+- Evidence: Recorded command exited with code 0.
+- Links: W-003
+
 <!-- project-plan-orchestrator:tests:end -->
