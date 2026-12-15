@@ -40,12 +40,13 @@ async function json<T>(name: string): Promise<T> {
   return response.json();
 }
 
-export async function load(number = 12) {
+export async function load(number = 12, online = false) {
+  const packed = online && document.querySelector('meta[name="bundled-sprites"]');
   const [base, xsi, manifest, selected] = await Promise.all([
     json<Scene>('room'),
     json<Xsi>('xsi'),
-    json<{ files: Record<string, string>; symbols: Record<string, string> }>(
-      'manifest',
+    json<{ files: Record<string, string>; symbols: Record<string, string>; sprites?: Record<string,string> }>(
+      packed ? 'browser' : 'manifest',
     ),
     number === 12 ? null : json<Scene>('room-' + number),
   ]);
@@ -57,12 +58,17 @@ export async function load(number = 12) {
   await Promise.all(
     Object.entries(manifest.files).map(async ([id, file]) => {
       if (file.endsWith('.wav')) {
-        const sound = new Audio(path + file);
+        const sound = online ? new Audio() : new Audio(path + file);
+        if (online) {
+          sound.preload = 'none';
+          sound.src = path + file;
+        }
         audio[+id] = sound;
         return;
       }
       const img = new Image();
-      img.src = path + file;
+      const sprite = manifest.sprites?.[file];
+      img.src = sprite ? 'data:image/png;base64,' + sprite : path + file;
       await img.decode();
       images[id] = img;
       if (manifest.symbols[id]) images[manifest.symbols[id]] = img;

@@ -191,7 +191,16 @@ async function boot() {
       else url.searchParams.set(flag.id, '0');
     }
   }
-  const assets = await load(number);
+  const slow = window.setTimeout(() => {
+    summary.textContent = '正在加载地图和角色，网络较慢时可以重新加载';
+    retryLoad();
+  }, 8000);
+  const assets = await load(number, online).finally(() => {
+    clearTimeout(slow);
+    summary.textContent = '';
+    button.hidden = true;
+    button.onclick = null;
+  });
   if (!assets.room.partners?.length) throw Error('Re-extract player starts');
   const mixer = new SoundMixer(assets.audio, () => {
     status.title = '音频播放被阻止';
@@ -203,7 +212,7 @@ async function boot() {
     const link = document.createElement('a');
     const preview = new Image();
     preview.alt = '';
-    preview.src = '/remake-assets/preview-' + id + '.png';
+    if (!online) preview.src = '/remake-assets/preview-' + id + '.png';
     preview.onerror = () => preview.remove();
     link.append(preview, id + ' ' + label.toUpperCase());
     link.onclick = () => remember(id);
@@ -400,7 +409,13 @@ async function boot() {
     running = true;
     panel.hidden = true;
   }
-  button.onclick = () => net ? net.ready() : start();
+  button.onclick = () => {
+    if (!net) return start();
+    if (game.ticks === 0 && button.textContent === '准备' && !document.querySelector<HTMLInputElement>('#mute')!.checked) {
+      for (const clip of Object.values(assets.audio)) clip.preload = 'auto';
+    }
+    net.ready();
+  };
   window.onblur = () => {
     if (running) pauseGame();
   };
@@ -663,7 +678,14 @@ async function boot() {
   } else show('', game.ticks ? '继续回放后的游戏' : '开始游戏');
   requestAnimationFrame(frame);
 }
+function retryLoad() {
+  button.hidden = false;
+  button.textContent = '重新加载';
+  button.onclick = () => location.reload();
+}
 boot().catch((error) => {
-  title.textContent = '资源加载失败，请先运行 npm run extract';
+  title.textContent = '资源加载失败';
+  summary.textContent = '请检查网络后重试。若仍失败，请房主检查资源和服务。';
+  retryLoad();
   console.error(error);
 });

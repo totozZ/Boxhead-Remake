@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
 import { readBundle } from '../tools/extraction/bundle';
 import { playtest } from './playtest';
+import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { attachRooms } from './rooms';
 import { discovery } from './discovery';
@@ -36,6 +37,17 @@ for (const entry of readdirSync(join(root,'assets'), {withFileTypes:true})) {
 }
 for (const [name,data] of readBundle(join(root,'remake-assets'),'web'))
   files.set('/remake-assets/'+name,data);
+// Combine small sprites in memory only. Keep the checked resource manifest intact.
+const manifest = JSON.parse(files.get('/remake-assets/manifest.json')!.toString());
+const sprites: Record<string,string> = {};
+for (const file of Object.values<string>(manifest.files)) {
+  if (file.endsWith('.png')) sprites[file] = files.get('/remake-assets/' + file)!.toString('base64');
+}
+files.set('/remake-assets/browser.json',Buffer.from(JSON.stringify({
+  files:manifest.files, symbols:manifest.symbols, sprites,
+})));
+files.set('/index.html',Buffer.from(files.get('/index.html')!.toString().replace('<title>',
+  '<meta name="bundled-sprites" content="1"><title>')));
 if (trial) {
   const html = files.get('/index.html')!.toString();
   const version = createHash('sha256').update(html).digest('hex').slice(0,8);
@@ -54,6 +66,21 @@ const maps = Array.from({length:18}, (_, i): Room => {
 const { origins, devilHands } = maps[11];
 if (!origins || !devilHands) throw Error('缺少共享动画数据');
 
+const compressed = new Map<string,Buffer>();
+for (const [path,data] of files) {
+  if (data.length > 1024 && /\.(json|html|js|css)$/.test(path)) {
+    const zipped = gzipSync(data, {level: 5});
+    if (zipped.length < data.length) compressed.set(path,zipped);
+  }
+}
+function acceptsGzip(header = '') {
+  return header.split(',').some(item => {
+    const [coding, weight = 'q=1'] = item.trim().toLowerCase().split(/\s*;\s*/);
+    return coding === 'gzip' && /^q=(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(weight)
+      && Number(weight.slice(2)) > 0;
+  });
+}
+
 const serve: RequestListener = (req,res) => {
   const path = (req.url ?? '').split('?')[0] || '/';
   const file = path === '/' ? '/index.html' : path;
@@ -68,8 +95,16 @@ const serve: RequestListener = (req,res) => {
     res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(rooms.counts()));
     return;
   }
-  const data = files.get(file);
+  let data = files.get(file);
   if (!data) { res.writeHead(404).end(); return; }
+  const zipped = compressed.get(file);
+  if (zipped) {
+    res.setHeader('Vary','Accept-Encoding');
+    if (acceptsGzip(req.headers['accept-encoding'])) {
+      data = zipped;
+      res.setHeader('Content-Encoding','gzip');
+    }
+  }
   res.writeHead(200,{'Content-Type':types[extname(file)],'Content-Length':data.length});
   res.end(req.method === 'HEAD' ? undefined : data);
 };

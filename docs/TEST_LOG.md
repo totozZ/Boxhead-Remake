@@ -100,4 +100,18 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: Recorded command exited with code 0.
 - Links: W-005
 
+## TR-20261215-008
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T11:51:17+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 7fa68cb7914334bdfc6014750b6c7aa8aa23f9e8 (dirty working tree)
+- Work: W-006
+- Command: ["python","-X","utf8","tests/loading.py"]
+- Exit code: 0
+- Procedure: Execute the recorded command from the project root.
+- Result: Passed
+- Evidence: Recorded command exited with code 0.
+- Links: W-006
+
 <!-- project-plan-orchestrator:tests:end -->
