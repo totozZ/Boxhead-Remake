@@ -6,7 +6,7 @@
 
 ## Blockers
 
-W-004 已收到首轮用户反馈，待异地复测。GitHub 拒绝无凭证推送，远端 a518b53。未授权使用账号凭证。
+W-004 已收到第二轮用户反馈，待异地复测。交接时已核对远端游戏提交 a60c9a6。未授权使用账号凭证。
 
 ## Work queue
 
@@ -22,11 +22,12 @@ W-004 已收到首轮用户反馈，待异地复测。GitHub 拒绝无凭证推�
 | W-007 | P0 | feature | Done | Passed | W-006 | [多浏览器共同入房](docs/work/W-007.md) | TR-20261215-011 | — |
 | W-008 | P1 | feature | Done | Passed | W-007 | [内测反馈复制](docs/work/W-008.md) | TR-20261215-012 | — |
 | W-009 | P0 | feature | Done | Passed | W-008 | [首轮联机反馈修正](docs/work/W-009.md) | TR-20261215-014, TR-20261215-015 | — |
+| W-010 | P0 | maintenance | Ready | NotRun | W-009 | [第二轮联机体验反馈](docs/work/W-010.md) | — | — |
 <!-- project-plan-orchestrator:work-items:end -->
 
 ## Next action
 
-异地实机复验房主直连与朋友 HTTPS 邀请，对比两端延迟并检查 Safari 横屏连点和音效。另需凭证使用授权才能推送已验证的本地提交。
+下次先处理 W-010 的轻微抽帧、连发音效和三端视野，再继续 W-004 异地复测。
 
 ## Record index
 
