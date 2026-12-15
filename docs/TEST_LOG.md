@@ -1,0 +1,33 @@
+# Test Log
+
+Automated and manual verification evidence. Allowed results: Blocked, Failed, N/A, NotRun, Passed.
+
+<!-- project-plan-orchestrator:tests:start -->
+<!-- Append new test records above the end marker. -->
+## TR-20261215-001
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T11:27:55+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: a518b531ef397367352d905a5d2b81dbee904252 (dirty working tree)
+- Work: W-001
+- Command: ["python",".project-plan/planctl.py","check","--root","."]
+- Exit code: 0
+- Procedure: Execute the recorded command from the project root.
+- Result: Passed
+- Evidence: Recorded command exited with code 0.
+- Links: W-001
+
+## TR-20261215-002
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T11:33:21+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: a518b531ef397367352d905a5d2b81dbee904252 (dirty working tree)
+- Work: W-002
+- Procedure: npm test, npm run build:remake, npm run replay, npm run bench:routes, node tests/standalone.mjs, python tests/group.py, node tests/rooms-bench.mjs 8 1 4, npm run build:wechat, python tests/standalone.py, Vite 5174 + tests/{slots,coop,duel}.py
+- Result: Passed
+- Evidence: 145 tests, 18 maps, 2/3/4 Chromium contexts resumed and rematched, 32 loopback clients matched 160 frames each at >=24.97 Hz. Classic modes, WSS, simulated touch and network regressions passed. No WAN or hardware.
+- Links: W-002
+
+<!-- project-plan-orchestrator:tests:end -->

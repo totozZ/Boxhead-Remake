@@ -75,6 +75,7 @@ async function boot() {
     [18, 'Big One'],
   ]);
   const params = new URLSearchParams(location.search);
+  const requestedCapacity = Number(params.get('capacity'));
   const onlineCode = params.get('online') ?? '';
   const online = /^(0[1-9]|1[0-8])[0-3]([0-9]{6})?$/.test(onlineCode);
   if (online) {
@@ -248,13 +249,15 @@ async function boot() {
     card.style.backgroundImage = 'url(/remake-assets/portrait-' + (index + 1) + '.png)';
     return card;
   }
+  const capacity = document.querySelector<HTMLSelectElement>('#capacity')!;
+  capacity.onchange = () => updateLinks();
   const partnerCard = portrait(skin2.selectedIndex);
   partnerChoice.prepend(partnerCard);
   function updateLinks() {
     partnerCard.style.backgroundImage = 'url(/remake-assets/portrait-' + (skin2.selectedIndex + 1) + '.png)';
     if (!game.ticks && !replay && !online) button.textContent = mode.value === 'coop' ? '开始本地合作' : '开始游戏';
     network.hidden = online || mode.value !== 'coop' || (!!game.ticks && !game.result);
-    document.querySelector<HTMLAnchorElement>('#host')!.href = roomURL(String(number).padStart(2, '0') + difficulty.value);
+    document.querySelector<HTMLAnchorElement>('#host')!.href = roomURL(String(number).padStart(2, '0') + difficulty.value) + '&capacity=' + capacity.value;
     partnerChoice.hidden = mode.value === 'solo';
     renderer.swapped = mode.value === 'duel' && left.value === 'p2';
     left.closest('label')!.hidden = target.closest('label')!.hidden = mode.value !== 'duel';
@@ -477,8 +480,10 @@ async function boot() {
     document.querySelector('header b')!.textContent =
       number + ' / ' + name.toUpperCase() + ' · ' + game.difficulty.label +
       ' ×' + game.rate / 25 + (game.devilsEnabled ? ' · 恶魔开启' : ' · 恶魔关闭');
-    hp.style.width = game.player.hp / 2 + '%';
-    secondHud.hidden = !game.partner;
+    const viewer = renderer.viewer;
+    const mine = game.team[viewer ?? 0] ?? game.team[0];
+    hp.style.width = mine.actor.hp / 2 + '%';
+    secondHud.hidden = viewer !== undefined || !game.partner;
     document.body.classList.toggle('duel', !!game.target);
     document.body.classList.toggle('swapped', renderer.swapped);
     document.body.classList.toggle('coop', !!game.partner);
@@ -486,7 +491,7 @@ async function boot() {
       secondHud.querySelector('span')!.style.width = game.partner.actor.hp / 2 + '%';
       document.querySelector('#gun2')!.textContent = 'P2 ' + readout(game.partner);
     }
-    document.querySelector('#gun')!.textContent = game.partner ? 'P1 ' + readout(game.team[0]) :
+    document.querySelector('#gun')!.textContent = viewer !== undefined ? 'P' + (viewer+1) + ' ' + readout(mine) : game.partner ? 'P1 ' + readout(game.team[0]) :
       game.weapon !== 1
         ? readAmmo(game.team[0])
         : 'PISTOL ' +
@@ -595,17 +600,23 @@ async function boot() {
     };
     const preferred = savedSelection().onlineCharacter;
     title.textContent = '正在连接';
-    controls.textContent = '方向键或 WASD 移动　空格或斜杠射击　P 双方暂停';
+    controls.textContent = '方向键或 WASD 移动　空格或斜杠射击　P 全员暂停';
     net = connectRoom(onlineCode, {
+      capacity: [3,4].includes(requestedCapacity) ? requestedCapacity : 2,
       preferred: isCharacter(preferred) ? preferred : undefined,
-      roster(players, canChoose) {
+      roster(players, canChoose, seats, limit) {
         const index = net!.index;
         const other = players[1-index];
+        renderer.roster = players;
+        renderer.viewer = limit > 2 ? index : undefined;
         renderer.character = players[0];
         renderer.partnerCharacter = players[1] ?? 'Bond';
         mine.value = players[index];
         mine.disabled = !canChoose;
-        teammate.textContent = '队友 ' + (other ? captions[other] : '—');
+        teammate.textContent = limit > 2 && players.length > 1
+          ? players.map((name,i) => i === index ? '' : 'P' + (i+1) + ' ' + captions[name] + ' ' +
+              (seats[i] === 'ready' ? '已准备' : seats[i] === 'offline' ? '离线' : '等待')).filter(Boolean).join('\n')
+          : '队友 ' + (other ? captions[other] : '—');
         roster.hidden = false;
         if (pending === mine.value) {
           pending = '';
@@ -619,6 +630,7 @@ async function boot() {
         show(label, action);
         if (net?.ended) {
           network.hidden = false;
+          capacity.hidden = true;
           document.querySelector<HTMLAnchorElement>('#host')!.hidden = true;
           document.querySelector<HTMLInputElement>('#join')!.value = '换房';
         }

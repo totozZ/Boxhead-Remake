@@ -4,7 +4,7 @@ export const validRoom = (value: string) => /^(0[1-9]|1[0-8])[0-3][0-9]{6}$/.tes
 export function inviteCode(text: string): string {
   if (text.length > 512) return '';
   const input = text.trim().replace(/[０-９]/g, c => String(c.charCodeAt(0)-0xff10));
-  const direct = /^(?:Boxhead 双人合作 · |房间[号]?\s*[:：]?\s*)?(\d{3}[ -]?\d{3}[ -]?\d{3})$/i.exec(input);
+  const direct = /^(?:Boxhead [双多]人合作 · |房间[号]?\s*[:：]?\s*)?(\d{3}[ -]?\d{3}[ -]?\d{3})$/i.exec(input);
   if (direct) {
     const code = direct[1].replace(/[ -]/g,'');
     return validRoom(code) ? code : '';

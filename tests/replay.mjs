@@ -224,6 +224,14 @@ for (let id = 1; id <= 18; id++) {
   ));
   const game = new Game({ ...map, devilHands: room.devilHands, origins: room.origins },
     12, 0, { coop: true });
+  const squad = new Game({ ...map, devilHands: room.devilHands, origins: room.origins },
+    12, 0, { onlinePlayers: 4 });
+  assert.equal(squad.team.length, 4);
+  for (const {actor:a} of squad.team) {
+    for (const {actor:b} of squad.team)
+      if (a !== b) assert.ok(Math.hypot(a.x-b.x,a.y-b.y) >= 1);
+  }
+  for (let frame = 0; frame < 250; frame++) squad.step(idle, idle, idle, idle);
   const other = game.partner.actor;
   const dx = Math.abs(other.x - game.player.x), dy = Math.abs(other.y - game.player.y);
   assert.ok(dx <= 19 && dy <= 13 && dx * dx + dy * dy >= 4);

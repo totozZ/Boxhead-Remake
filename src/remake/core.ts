@@ -39,6 +39,7 @@ export const difficulties = [
 ] as const;
 export type GameOptions = {
   coop?: boolean;
+  onlinePlayers?: 2 | 3 | 4;
   duel?: 5 | 10 | 20 | 50;
   difficulty?: number;
   speed?: 0.5 | 1 | 2;
@@ -285,8 +286,8 @@ export class Game {
   private readonly neighbors: Int32Array;
   private readonly reserved: Int32Array;
   private readonly queue: Int32Array;
-  private goal = -1;
-  private secondGoal = -1;
+  private goals: number[] = [];
+  private readonly independent: boolean;
   constructor(
     readonly room: Room,
     private seed = 12,
@@ -322,9 +323,11 @@ export class Game {
       this.walls.set(this.key(x, y), { x, y, hp: 1000, fade: 5 });
     for (const point of room.barrels ?? [])
       this.barrels.set(this.key(...point), point);
-    if (options.coop || this.target) {
+    this.independent = !this.target && options.onlinePlayers !== undefined;
+    const count = this.target ? 2 : options.onlinePlayers ?? (options.coop ? 2 : 1);
+    while (this.team.length < count) {
       const spawn = this.partnerSpawn(this.player);
-      if (!spawn) throw Error('Missing valid second spawn');
+      if (!spawn) throw Error('Missing valid team spawn');
       this.team.push(new PlayerState(new Actor(...spawn, 'player')));
     }
     this.setMultiplier(this.target ? 200 : this.difficulty.multiplier);
@@ -339,7 +342,7 @@ export class Game {
     this.rebuildEdges();
   }
   private rebuildEdges() {
-    this.goal = -1;
+    this.goals = [];
     this.neighbors.fill(-1);
     const [width, height] = this.room.size;
     for (let y = 0; y < height; y++) {
@@ -357,7 +360,16 @@ export class Game {
   }
   private partnerSpawn(other: Actor) {
     let best = this.target ? -Infinity : Infinity, point: Pair | undefined;
-    for (const pos of [...(this.room.partners ?? []), ...(this.room.starts ?? [this.room.start])]) {
+    const starts = [...(this.room.partners ?? []), ...(this.room.starts ?? [this.room.start])];
+    // Extra seats may outnumber authored markers. Try nearby cell centres in stable order.
+    if (this.independent) {
+      for (let radius = 2; radius <= 6; radius++)
+        for (let dy = -radius; dy <= radius; dy++)
+          for (let dx = -radius; dx <= radius; dx++)
+            if (Math.max(Math.abs(dx), Math.abs(dy)) === radius)
+              starts.push([Math.floor(other.x) + dx + .5, Math.floor(other.y) + dy + .5]);
+    }
+    for (const pos of starts) {
       const [x, y] = pos;
       const dx = Math.abs(x - other.x), dy = Math.abs(y - other.y);
       const d = dx * dx + dy * dy;
@@ -365,6 +377,7 @@ export class Game {
       const remote = dx > 19 || dy > 13;
       const rank = remote ? -1 / d : d;
       if (this.target ? d < 1 || rank <= best : remote || d < 4 || d >= best) continue;
+      if (this.independent && this.team.some(({actor:a}) => a.hp > 0 && Math.hypot(a.x-x,a.y-y) < 1)) continue;
       if (!this.mapFree(x, y, 0.45)) continue;
       if (this.enemies.some((z) => z.hp > 0 && Math.hypot(z.x - x, z.y - y) < 1)) continue;
       point = pos;
@@ -550,21 +563,16 @@ export class Game {
   }
   // Shared distance field, rebuilt when the player changes cells or terrain opens.
   private routes() {
-    const first = this.player.hp > 0 ? this.player : this.partner?.actor ?? this.player;
-    const second = this.partner?.actor;
-    const goal = this.key(first.x, first.y);
-    const other = second && second.hp > 0 && second !== first ? this.key(second.x, second.y) : -1;
-    if (goal === this.goal && other === this.secondGoal) return;
-    this.goal = goal;
-    this.secondGoal = other;
+    const goals = this.team.filter(s => s.actor.hp > 0).map(({actor}) => this.key(actor.x, actor.y));
+    if (goals.length === this.goals.length && goals.every((cell,i) => cell === this.goals[i])) return;
+    this.goals = goals;
     const { distance, neighbors, queue } = this;
     distance.fill(Infinity);
-    distance[goal] = 0;
-    queue[0] = goal;
-    let end = 1;
-    if (other >= 0 && other !== goal) {
-      distance[other] = 0;
-      queue[end++] = other;
+    let end = 0;
+    for (const cell of goals) {
+      if (distance[cell] === 0) continue;
+      distance[cell] = 0;
+      queue[end++] = cell;
     }
     const sources = end;
     for (let head = 0; head < end; head++) {
@@ -587,8 +595,7 @@ export class Game {
     }
     const breach = (this.breach ??= new Float64Array(distance.length));
     breach.fill(Infinity);
-    breach[this.goal] = 0;
-    if (sources === 2) breach[other] = 0;
+    for (let i = 0; i < sources; i++) breach[queue[i]] = 0;
     end = sources;
     const [width, height] = this.room.size;
     for (let head = 0; head < end; head++) {
@@ -1055,7 +1062,7 @@ export class Game {
     let distance = Math.min(range, wall);
     let hit: Actor | undefined;
     // Damage filtering happens after contact, including a protected teammate.
-    const targets = this.partner ? [p === this.player ? this.partner.actor : this.player, ...this.enemies] : this.enemies;
+    const targets = this.partner ? [...this.team.map(s => s.actor).filter(a => a !== p), ...this.enemies] : this.enemies;
     for (const z of targets) {
       if (z === p || z.hp <= 0) continue;
       const rx = z.x - startX,
@@ -1200,10 +1207,12 @@ export class Game {
     if (z.target) this.reserved[this.key(z.target[0],z.target[1])] += change;
   }
   private pursue(z: Actor) {
-    const other = this.partner?.actor;
-    const p = other && other.hp > 0 && (this.player.hp <= 0 ||
-      Math.hypot(other.x - z.x, other.y - z.y) < Math.hypot(this.player.x - z.x, this.player.y - z.y))
-      ? other : this.player;
+    let p = this.player;
+    for (let i = 1; i < this.team.length; i++) {
+      const candidate = this.team[i].actor;
+      if (candidate.hp > 0 && (p.hp <= 0 ||
+          Math.hypot(candidate.x - z.x, candidate.y - z.y) < Math.hypot(p.x - z.x, p.y - z.y))) p = candidate;
+    }
     const devil = z.kind === 'devil';
     const speed = this.rules.speed * (devil ? 2 : 1);
     if (this.advanceImpact(z) && z.hp > 0) return;
@@ -1326,7 +1335,7 @@ export class Game {
           : 0.16;
         const other = this.team.find((s) => s !== state && s.actor.hp > 0)?.actor;
         let dx = x * step, dy = y * step;
-        if (other && !this.target) {
+        if (other && !this.target && !this.independent) {
           const gapX = Math.abs(p.x - other.x), gapY = Math.abs(p.y - other.y);
           if (Math.abs(p.x + dx - other.x) > Math.max(19, gapX)) dx = 0;
           if (Math.abs(p.y + dy - other.y) > Math.max(13, gapY)) dy = 0;
@@ -1380,7 +1389,7 @@ export class Game {
       return;
     }
     if (!this.partner || this.result || --state.respawn > 0) return;
-    const other = this.team.find((s) => s !== state)!.actor;
+    const other = this.team.find((s) => s !== state && (this.target || s.actor.hp > 0))!.actor;
     const spawn = this.partnerSpawn(other);
     if (!spawn) return;
     [p.x, p.y] = spawn;
@@ -1394,7 +1403,7 @@ export class Game {
     state.remote = false;
     state.cooldown = 0;
   }
-  step(input: Input, second: Input = { x: 0, y: 0, fire: false }) {
+  step(input: Input, ...others: (Input | undefined)[]) {
     this.awards.length = 0;
     this.sounds.length = 0;
     this.splats.length = 0;
@@ -1409,9 +1418,9 @@ export class Game {
     this.ticks++;
     if (!this.target && this.multiplier > 1 && this.decay-- < 0)
       this.setMultiplier(this.multiplier - 1);
-    for (const state of this.team) {
+    for (const [i,state] of this.team.entries()) {
       if (state.actor.hp <= 0) this.fallen(state);
-      else this.control(state, state === this.partner ? second : input);
+      else this.control(state, i === 0 ? input : others[i-1] ?? { x: 0, y: 0, fire: false });
     }
     if (this.multikill && this.multikillTimer-- < 0) this.multikill = 0;
     this.advanceDevices();

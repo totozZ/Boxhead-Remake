@@ -5,8 +5,10 @@ import { isCharacter, type Character } from './characters';
 
 export type RoomHooks = {
   preferred?: Character;
+  capacity?: number;
+  maxPlayers?: number;
   rehost?: (settings: string) => void;
-  roster?: (players: Character[], canChoose: boolean) => void;
+  roster?: (players: Character[], canChoose: boolean, seats: string[], capacity: number) => void;
   lobby: (title: string, status: string, action: string) => void;
   start: (reset: boolean) => void;
   state: (state: Snapshot) => void;
@@ -43,6 +45,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     clearTimeout(probeTimer);
     retryTimer = probeTimer = undefined;
   }
+  let capacity = hooks.capacity ?? 2;
   let lobbyEpoch = 0, waiting = false;
   let offlineTitle = '', shownSeconds = Infinity;
   function showRemaining(seconds: number) {
@@ -94,7 +97,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     retired = false;
     lastMessage = Date.now();
     socket.onopen = () => {
-      if (!stopped && current === socket) send({ type: 'join', code, key, encoding: 'deflate1', compressLobby: true,
+      if (!stopped && current === socket) send({ type: 'join', code, key, maxPlayers: hooks.maxPlayers, capacity: code.length === 3 ? hooks.capacity : undefined, encoding: 'deflate1', compressLobby: true,
         character: key ? undefined : hooks.preferred });
     };
     socket.onmessage = e => {
@@ -128,8 +131,8 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       } else if (m.type === 'lobby') {
         if (m.epoch < Math.max(epoch, lobbyEpoch) || (m.epoch === epoch && m.frame < frame)) return;
         active = false;
-        if (Array.isArray(m.characters) && m.characters.length > index && m.characters.length <= 2 &&
-            m.characters.every(isCharacter)) hooks.roster?.(m.characters, m.canChoose === true);
+        if (Array.isArray(m.characters) && m.characters.length > index && m.characters.length <= (hooks.maxPlayers ?? 2) &&
+            m.characters.every(isCharacter)) hooks.roster?.(m.characters, m.canChoose === true, m.seats, m.capacity ?? 2);
         // A reconnect can miss start even if this client played the previous epoch.
         const restoring = m.epoch > epoch;
         const rebuild = m.checkpoint?.floorHistory && lobbyEpoch !== m.epoch;
@@ -148,11 +151,14 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         offlineTitle = offline ? label : '';
         shownSeconds = Infinity;
         if (offline && Number.isInteger(m.seconds) && m.seconds >= 0) return showRemaining(m.seconds);
-        const other = m.seats[1 - index];
+        const others = m.seats.filter((_: string,i: number) => i !== index);
+        const allReady = others.length > 0 && others.every((s: string) => s === 'ready');
+        capacity = m.capacity ?? 2;
+        const group = capacity > 2;
         hooks.lobby(label, '你是 P' + (index + 1) + '　' +
-          (offline ? '等待断线重连' : !other ? '等待好友加入' : other === 'ready' ? '队友已准备' : '队友未准备') +
-          (ready ? '　已准备' : '') + '\n联机采用标准速度和规则，使用本机移动与射击键',
-          offline || (ready && other === 'ready') ? '' : ready ? '取消准备' :
+          (offline ? '等待断线重连' : !others.length ? '等待好友加入' : allReady ? '队友已准备' : '队友未准备') +
+          (ready ? '　已准备' : '') + (group ? '\n' + m.seats.length + '/' + m.capacity + ' 人 · 至少两人，全员准备开局' : '\n联机采用标准速度和规则，使用本机移动与射击键'),
+          offline || (ready && allReady) ? '' : ready ? '取消准备' :
             m.finished ? '再来一局' : m.ticks ? '准备继续' : '准备');
       } else if (m.type === 'start') {
         if (m.epoch <= Math.max(epoch, lobbyEpoch)) return;
@@ -172,7 +178,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         gaps += m.frame - frame - 1;
         frame = m.frame;
         frames++;
-        entities = m.state.enemies.length + 2;
+        entities = m.state.enemies.length + (m.state.team?.length ?? 2);
         last = m.state.ticks;
         // Preserve the final scene while the pause travels to the host.
         hooks.state(pausing ? {...m.state, sounds: []} : m.state);
@@ -194,7 +200,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
         stopped = true;
         hooks.end();
         clearInterval(timer);
-        const reasons: Record<string,string> = { full: '房间已满', missing: '未找到房间', expired: '重连超时',
+        const reasons: Record<string,string> = { started: '对局已开始，仅原玩家可回房', version: '多人房间请使用新版网页', full: '房间已满', missing: '未找到房间', expired: '重连超时',
           'host-left': '房主已退出', 'guest-left': '队友已退出', map: '地图加载失败',
           replaced: '已在其他页面恢复对局' };
         canRehost = !!hooks.rehost && ['expired','missing','host-left','guest-left'].includes(e.reason);
@@ -239,6 +245,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
 
   open();
   return {
+    get capacity() { return capacity; },
     get index() { return index; },
     get ended() { return stopped; },
     network(connected: boolean) {

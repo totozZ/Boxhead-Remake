@@ -22,9 +22,10 @@ export function connectRoom(code: string, hooks: RoomHooks) {
     return socket as RoomSocket;
   }, {
     ...hooks,
+    maxPlayers: 4,
     stats(text) { info.textContent = text; },
     end: forgetSeat,
-    rehost(settings) { location.replace(roomURL(settings)); },
+    rehost(settings) { location.replace(roomURL(settings) + '&capacity=' + room.capacity); },
     seat(code, _index, key) {
       history.replaceState({code, key}, '', roomURL(code));
       invite.hidden = false;
@@ -34,7 +35,7 @@ export function connectRoom(code: string, hooks: RoomHooks) {
         const link = new URL(roomURL(code), location.href).href;
         if (share) {
           try {
-            await navigator.share({title:'Boxhead 双人合作 · '+code, url:link});
+            await navigator.share({title:(room.capacity > 2 ? 'Boxhead 多人合作 · ' : 'Boxhead 双人合作 · ')+code, url:link});
             return;
           } catch (error) {
             if (error instanceof Error && error.name === 'AbortError') return;

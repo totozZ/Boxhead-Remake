@@ -25,7 +25,7 @@ type Seat = {
   compressLobby?: boolean;
   key: string; socket?: WebSocket; ready: boolean; input: Input; last: number; lastInput: number; sequence: number; stale: number;
 };
-type Room = { code: string; seats: Seat[]; game?: Game; finished: boolean; ending: number; floor: FloorMarks[]; epoch: number; frame: number };
+type Room = { capacity: 2 | 3 | 4; code: string; seats: Seat[]; game?: Game; finished: boolean; ending: number; floor: FloorMarks[]; epoch: number; frame: number };
 // Frame zero is reserved for negotiated lobby checkpoints. Live frames start at one.
 function pack(data: string, frame: number) {
   const prefix = Buffer.allocUnsafe(4);
@@ -74,7 +74,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
         checkpoint ??= { ...snapshot(r.game), floorHistory: r.floor };
         s.checkpointEpoch = r.epoch;
       }
-      const data = JSON.stringify({ type: 'lobby', checkpoint: needsState ? checkpoint : undefined, epoch: r.epoch, frame: r.frame, seats: r.seats.map(p => !p.socket ? 'offline' : p.ready ? 'ready' : 'waiting'),
+      const data = JSON.stringify({ type: 'lobby', capacity: r.capacity, checkpoint: needsState ? checkpoint : undefined, epoch: r.epoch, frame: r.frame, seats: r.seats.map(p => !p.socket ? 'offline' : p.ready ? 'ready' : 'waiting'),
         seconds, characters: r.seats.map(p => p.character), canChoose: !s.ready && (!r.game || r.finished),
         finished: r.finished, ticks: r.game?.ticks ?? 0, score: r.game?.score ?? 0 });
       s.socket.send(needsState && s.compressLobby && data.length >= 512 ? pack(data, 0) : data);
@@ -96,7 +96,9 @@ export function attachRooms(server: Server, loadMap = localMap) {
           if (m.key) return ws.close(4000, 'invalid');
           if (rooms.size >= 64) return ws.close(4000, 'busy');
           do { code = m.code + randomInt(100000, 1000000); } while (rooms.has(code));
-          rooms.set(code, { code, seats: [], finished: false, ending: 0, floor: [], epoch: 0, frame: 0 });
+          const capacity = m.capacity ?? 2;
+          if (![2,3,4].includes(capacity) || (capacity > 2 && m.maxPlayers !== 4)) return ws.close(4000, 'invalid');
+          rooms.set(code, { capacity, code, seats: [], finished: false, ending: 0, floor: [], epoch: 0, frame: 0 });
         }
         const r = rooms.get(code);
         if (!r) return ws.close(4000, 'missing');
@@ -107,7 +109,9 @@ export function attachRooms(server: Server, loadMap = localMap) {
         let s = r.seats.find(p => p.key === m.key);
         if (!s) {
           if (m.key) return ws.close(4000, 'expired');
-          if (r.seats.length >= 2) return ws.close(4000, 'full');
+          if (r.seats.length >= r.capacity) return ws.close(4000, 'full');
+          if (r.game) return ws.close(4000, 'started');
+          if (r.capacity > 2 && m.maxPlayers !== 4) return ws.close(4000, 'version');
           const character = isCharacter(m.character) ? m.character : r.seats.length ? 'Bond' : 'Swat';
           s = { character, key: randomBytes(20).toString('hex'), input: idle(), lastInput: 0, sequence: 0, stale: 0, last: Date.now(), ready: false };
           r.seats.push(s);
@@ -148,7 +152,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
       if (m.type === 'unready') {
         // A delayed lobby click must never pause an already started round.
         if (!seat.ready || m.epoch !== room.epoch ||
-            (room.seats.length === 2 && room.seats.every(s => s.ready))) return;
+            (room.seats.length >= 2 && room.seats.every(s => s.ready))) return;
         seat.ready = false;
         return lobby(room);
       }
@@ -156,12 +160,13 @@ export function attachRooms(server: Server, loadMap = localMap) {
         if (room.seats.some(s => !s.socket) || (m.epoch !== undefined && m.epoch !== room.epoch)) return;
         seat.ready = true;
         lobby(room);
-        if (room.seats.length !== 2 || !room.seats.every(s => s.ready && s.socket)) return;
+        if (room.seats.length < 2 || !room.seats.every(s => s.ready && s.socket)) return;
         if (!room.game || room.finished) {
           const id = Number(room.code.slice(0, 2));
           try {
             room.game = new Game(loadMap(id), randomInt(0x7fffffff), randomInt(0x7fffffff),
-              { coop: true, difficulty: Number(room.code[2]) });
+              { coop: true, onlinePlayers: room.capacity > 2 ? room.seats.length as 2 | 3 | 4 : undefined,
+                difficulty: Number(room.code[2]) });
           } catch { return closeRoom(room, 'map'); }
           room.floor.length = 0;
           room.finished = false;
@@ -189,7 +194,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
     });
     ws.on('close', () => {
       clearTimeout(timeout);
-      if (!seat || !room || seat.socket !== ws) return;
+      if (!seat || !room || seat.socket !== ws || !rooms.has(room.code)) return;
       seat.socket = undefined;
       seat.last = Date.now();
       for (const s of room.seats) s.ready = false;
@@ -217,7 +222,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
       const before = measure ? performance.now() : 0;
       // Current marks are already included in the checkpoint.
       recordFloor(r.floor, g);
-      g.step(r.seats[0].input, r.seats[1].input);
+      g.step(r.seats[0].input, ...r.seats.slice(1).map(s => s.input));
       if (measure) {
         logicMs += performance.now() - before;
         steps++;
@@ -231,7 +236,7 @@ export function attachRooms(server: Server, loadMap = localMap) {
         if (s.socket!.bufferedAmount >= 131072) continue;
         if (s.compressed && data.length >= 512) {
           if (!packed) {
-            // Every packet decodes independently. Both seats share one compression pass.
+            // Every packet decodes independently. All seats share one compression pass.
             packed = pack(data, r.frame);
           }
           s.socket!.send(packed);

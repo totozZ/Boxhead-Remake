@@ -161,7 +161,7 @@ it('uses the server roster on resume and ignores unsupported or oversized roster
     message({...lobby,characters});
   expect(roster).not.toHaveBeenCalled();
   message({...lobby,characters:['GIJOE','Bond']});
-  expect(roster).toHaveBeenCalledExactlyOnceWith(['GIJOE','Bond'],true);
+  expect(roster).toHaveBeenCalledExactlyOnceWith(['GIJOE','Bond'],true,['waiting','waiting'],2);
   client.choose('Swat');
   expect(JSON.parse(sent.at(-1)!)).toEqual({type:'character',character:'Swat'});
   client.leave();

@@ -8,6 +8,8 @@ import { WebSocket } from 'ws';
 const count = Number(process.argv[2] || 8);
 const cycles = Number(process.argv[3] || 1);
 assert(Number.isInteger(cycles) && cycles > 0 && cycles <= 100);
+const capacity = Number(process.argv[4] || 2);
+assert([2,3,4].includes(capacity));
 const frames = 160;
 assert(Number.isInteger(count) && count > 0 && count <= 32);
 const host = spawn(process.execPath, ['--expose-gc','--require','./tests/rooms-probe.cjs','.local/host/game.cjs'], {
@@ -30,7 +32,7 @@ try {
     const ws = new WebSocket(base.replace('http:', 'ws:')+'play','boxhead-v1');
     clients.push(ws);
     await once(ws,'open',{signal});
-    ws.send(JSON.stringify({type:'join',code, encoding: compact ? 'deflate1' : undefined}));
+    ws.send(JSON.stringify({type:'join',code,capacity,maxPlayers:4, encoding: compact ? 'deflate1' : undefined}));
     const [seat] = await once(ws,'message',{signal});
     return { ws, ...JSON.parse(seat) };
   }
@@ -42,13 +44,17 @@ try {
     console.log('Batch '+cycle+'/'+cycles);
     const rooms = await Promise.all(Array.from({length:count},async (_,i)=>{
       const p1 = await connect(String(18-i%4)+'3',false);
-      const p2 = await connect(p1.code,true);
-      assert.equal(p2.index,1);
-      return [p1,p2];
+      const group = [p1];
+      while (group.length < capacity) {
+        const peer = await connect(p1.code,true);
+        assert.equal(peer.index,group.length);
+        group.push(peer);
+      }
+      return group;
     }));
     assert.equal(new Set(rooms.map(([a])=>a.code)).size,count);
     const health = async () => (await fetch(base+'health',{signal})).json();
-    assert.deepEqual(await health(),{rooms:count,clients:count*2});
+    assert.deepEqual(await health(),{rooms:count,clients:count*capacity});
     let plain=0,packed=0,compressed=0,peak=0,slowest=Infinity;
     const intervals=[];
     await Promise.all(rooms.map(async pair=>{
@@ -93,15 +99,16 @@ try {
         });
         ws.send(JSON.stringify({type:'ready'}));
       })));
-      assert.deepEqual(streams[0],streams[1]);
+      for (const stream of streams.slice(1)) assert.deepEqual(streams[0],stream);
     }));
+    packed /= capacity - 1;
     intervals.sort((a,b)=>a-b);
     const intervalP95 = intervals[Math.ceil(intervals.length*.95)-1];
     const rate = n => (n/count/frames*25/1024).toFixed(1);
     console.log(count+' rooms, '+clients.length+' clients, '+frames+' frames each, peak enemies '+peak);
     console.log('Slowest '+slowest.toFixed(2)+' Hz, p95 frame interval '+intervalP95.toFixed(1)+' ms');
     console.log('Payload at 25 Hz: '+rate(plain)+' vs '+rate(packed)+' KiB/s/player, saved '+((1-packed/plain)*100).toFixed(1)+'%, compressed '+compressed);
-    assert.equal(compressed,count*frames);
+    assert.equal(compressed,count*frames*(capacity-1));
     assert(packed < plain);
     const closed = Promise.all(clients.map(ws=>once(ws,'close',{signal})));
     for(const [p1] of rooms)p1.ws.send(JSON.stringify({type:'leave'}));
@@ -116,7 +123,7 @@ try {
       ', RSS '+mib(stats.peakRss)+' -> '+mib(stats.rss)+', external '+mib(stats.peakExternal)+' -> '+mib(stats.external));
     results.push({cycle,slowest,intervalP95,peakEnemies:peak,plain,packed,compressed,...stats});
   }
-  const report = {node:process.version,count,cycles,frames,movement:cycles>1,baseline,results};
+  const report = {node:process.version,count,capacity,cycles,frames,movement:cycles>1,baseline,results};
   writeFileSync(cycles>1 ? '.local/rooms-soak.json' : '.local/rooms-bench.json', JSON.stringify(report,null,2));
 } finally {
   clients.forEach(ws=>ws.terminate());

@@ -363,7 +363,9 @@
     .online #panel .options:not(#rules) { background: #111e; }
     .online #summary { font-size: 15px; }
     #roster:not([hidden]) { display: flex; gap: 8px; align-items: center; background: #111e; padding: 3px 8px; }
-    #roster select { padding: 6px; color: white; background: #205268; border: 1px solid #76dbff; }
+    #teammate { font-size: 13px; white-space: pre-line; }
+    #roster { max-width: 95vw; }
+    #capacity, #roster select { padding: 6px; color: white; background: #205268; border: 1px solid #76dbff; }
     #roster select:disabled { opacity: 1; background: #333; border-color: #666; }
     #netinfo, #frameinfo { color: #76dbff; font: 12px/1.5 monospace; text-align: center; text-wrap: balance; }
     #netinfo:empty, #frameinfo:empty { display: none; }
@@ -415,7 +417,7 @@
         <p>单人可用两套按键移动和射击。P 暂停或继续，R 重开。</p>
       </details>
     </div>
-    <a id="online-link" href="?mode=coop#network">双人联机 · ONLINE</a>
+    <a id="online-link" href="?mode=coop#network">2–4 人联机 · ONLINE</a>
     <small>A SEAN COOPER GAME</small>
     <div class="missing" hidden>菜单素材缺失，请先运行 npm run extract</div>
   </div>
@@ -439,7 +441,10 @@
         <div id="summary"></div>
         <div id="roster" hidden><label>我的角色<select id="my-character"></select></label><b id="teammate"></b></div>
         <div id="network" hidden>
-          <a id="host">创建联机房间</a>
+          <select id="capacity" aria-label="房间人数上限（含房主）">
+            <option value="2">双人同屏</option><option value="3">最多 3 人</option><option value="4">最多 4 人</option>
+          </select>
+          <a id="host">创建房间</a>
           <input id="code" type="text" inputmode="numeric" enterkeyhint="go" maxlength="512" placeholder="房号或链接" aria-label="9 位房间号或邀请链接" />
           <input id="join" type="button" value="加入" />
         </div>

@@ -228,11 +228,13 @@ export class Renderer {
   private effects = new ScoreEffects();
   swapped = false;
   partnerCharacter: Character = 'Bond';
+  viewer?: number;
+  roster: Character[] = [];
   private camera(game: Game) {
     const first = game.player, second = game.partner?.actor;
-    const p = !second || !second.hp ? first : !first.hp ? second : {
+    const p = (this.viewer !== undefined && game.team[this.viewer]?.actor) || (!second || !second.hp ? first : !first.hp ? second : {
       x: (first.x + second.x) / 2, y: (first.y + second.y) / 2,
-    };
+    });
     const x = Math.max(
       32,
       Math.min(this.floor.canvas.width - 672, Math.round(p.x * 32) - 320),
@@ -456,7 +458,7 @@ export class Renderer {
             !!state,
             state?.weapon ?? 1,
             state && !state.shot ? a.impact : undefined,
-            state && state === game.partner ? this.partnerCharacter : this.character,
+            state ? this.roster[game.team.indexOf(state)] ?? (state === game.partner ? this.partnerCharacter : this.character) : this.character,
           ),
           Math.round(a.x * 32) - 64,
           Math.round(a.y * 32) - 80,
@@ -558,7 +560,7 @@ export class Renderer {
       for (const [i, { actor }] of game.team.entries()) {
         if (!actor.hp) continue;
         const px = Math.round(actor.x * 32), py = Math.max(y + 14, Math.round(actor.y * 32) - 49);
-        c.fillStyle = i ? '#59e6ff' : '#ffbe44';
+        c.fillStyle = ['#ffbe44','#59e6ff','#8cff80','#ff95de'][i];
         c.strokeText('P' + (i + 1), px, py);
         c.fillText('P' + (i + 1), px, py);
       }
