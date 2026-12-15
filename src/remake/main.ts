@@ -427,6 +427,7 @@ async function boot() {
     button.textContent = !online && !label && mode.value === 'coop' ? '开始本地合作' : action;
   }
   function start(reset = false) {
+    mixer.prepare();
     remember(number);
     if (reset || game.result) {
       mixer.stop();
@@ -445,8 +446,11 @@ async function boot() {
   }
   button.onclick = () => {
     if (!net) return start();
+    mixer.prepare();
     if (game.ticks === 0 && button.textContent === '准备' && !document.querySelector<HTMLInputElement>('#mute')!.checked) {
-      for (const clip of Object.values(assets.audio)) clip.preload = 'auto';
+      // Reserve decoder capacity for the two starting sounds. Other clips load on demand.
+      assets.audio[558].preload = 'auto';
+      assets.audio[564].preload = 'auto';
     }
     net.ready();
   };

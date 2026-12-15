@@ -52,7 +52,7 @@ it('selects all three wall sounds reproducibly without consuming spawn randomnes
   expect(run(false).enemies).toEqual(first.enemies);
 });
 
-it('preserves tails, coalesces simultaneous shots and bounds the active pistol mix', () => {
+it.each([[558,8],[562,12]])('preserves tails and bounds the independent pool for %i', (id,limit) => {
   const pool: ReturnType<typeof clip>[] = [];
   function channel() {
     const audio = clip();
@@ -63,14 +63,14 @@ it('preserves tails, coalesces simultaneous shots and bounds the active pistol m
   }
   vi.stubGlobal('Audio', function() { return channel(); });
   try {
-    const mixer = new SoundMixer({558:channel()},vi.fn());
-    mixer.playFrame([558,558,558,558]);
+    const mixer = new SoundMixer({[id]:channel()},vi.fn());
+    mixer.playFrame([id,id,id,id]);
     expect(pool.length).toBe(1);
-    pool[0].currentTime = .32;
-    for (let i=0;i<12;i++) mixer.play(558);
-    expect(pool).toHaveLength(8);
+    pool[0].currentTime = id === 558 ? .32 : .08;
+    for (let i=0;i<limit+2;i++) mixer.play(id);
+    expect(pool).toHaveLength(limit);
     expect(pool[1].volume).toBeGreaterThan(pool[0].volume);
-    expect(pool[0].currentTime).toBeCloseTo(.32);
+    expect(pool[0].currentTime).toBeCloseTo(id === 558 ? .32 : .08);
     mixer.setVolume(60,false);
     expect(pool.reduce((v,c)=>v+c.volume,0)).toBeCloseTo(.6);
     mixer.setVolume(60,true);
@@ -79,5 +79,54 @@ it('preserves tails, coalesces simultaneous shots and bounds the active pistol m
       expect(c.pause).toHaveBeenCalled();
       expect(c.muted).toBe(true);
     }
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('keeps pistol, UZI and other effects separate in a shared snapshot', () => {
+  const sounds = {558:clip(),562:clip(),553:clip()};
+  const mixer = new SoundMixer(sounds, vi.fn());
+  mixer.playFrame([558,562,553,558,562,553]);
+  expect(sounds[558].play).toHaveBeenCalledOnce();
+  expect(sounds[562].play).toHaveBeenCalledOnce();
+  expect(sounds[553].play).toHaveBeenCalledTimes(2);
+  expect(sounds[558].volume).toBe(1);
+  expect(sounds[562].volume).toBeCloseTo(1/1.4);
+  mixer.setVolume(40,false);
+  expect(sounds[558].volume).toBeCloseTo(.4);
+  expect(sounds[562].volume).toBeCloseTo(.4/1.4);
+});
+
+it('reuses one decoded UZI sample and cancels scheduled starts on pause', async () => {
+  const times: number[] = [];
+  const stop = vi.fn();
+  const gain = {value:0};
+  const decode = vi.fn(async () => ({}));
+  const context = {
+    state:'running', currentTime:0, decodeAudioData:decode,
+    createGain:()=>({gain, connect:vi.fn()}),
+    createBufferSource:()=>({connect:vi.fn(),stop,start:(t:number)=>times.push(t)}),
+  };
+  vi.stubGlobal('AudioContext',function() { return context; });
+  vi.stubGlobal('fetch',vi.fn(async()=>({arrayBuffer:async()=>new ArrayBuffer(1)})));
+  try {
+    const sound = clip();
+    const mixer = new SoundMixer({562:sound}, vi.fn());
+    mixer.prepare();
+    mixer.prepare();
+    await new Promise(resolve=>setTimeout(resolve,0));
+    expect(decode).toHaveBeenCalledOnce();
+    mixer.setVolume(50,false);
+    expect(gain.value).toBeCloseTo(.31);
+    for (let i=0;i<10;i++) mixer.playFrame([562,562]);
+    expect(times.map(t=>Math.round(t*1000))).toEqual([0,35,70,105,140]);
+    context.currentTime = .24;
+    mixer.play(562);
+    expect(times.at(-1)).toBe(.24);
+    mixer.stop();
+    expect(stop).toHaveBeenCalledTimes(6);
+    mixer.setVolume(50,true);
+    mixer.play(562);
+    expect(times).toHaveLength(6);
+    expect(sound.play).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
 });

@@ -58,8 +58,9 @@ export async function load(number = 12, online = false) {
   await Promise.all(
     Object.entries(manifest.files).map(async ([id, file]) => {
       if (file.endsWith('.wav')) {
-        const sound = online ? new Audio() : new Audio(path + file);
-        if (online) {
+        const lazy = online || typeof AudioContext === 'undefined';
+        const sound = lazy ? new Audio() : new Audio(path + file);
+        if (lazy) {
           sound.preload = 'none';
           sound.src = path + file;
         }

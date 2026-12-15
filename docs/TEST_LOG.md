@@ -260,4 +260,28 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: 153 项、18 图、回环 HTTPS/WSS、三引擎四席、2～4 人重赛、本地合作和对战通过。三端同位置截图 .local/w010-*.png，六尺寸触控、模拟安全区和旋转通过。模拟抖动镜头跳幅 P95 3px。
 - Links: W-010
 
+## TR-20261215-020
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T18:59:51+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 31e2dc19d264ebc9120214a39e4d454b56223827 (dirty working tree)
+- Work: W-011
+- Procedure: Windows Playwright WebKit 四席独立服务回环，AUDIO_BROWSER=webkit 运行 python tests/mixed_audio.py
+- Result: Failed
+- Evidence: 该引擎无 AudioContext。1.2 秒混合播放，连续两次暂停前 UZI 自然结束 0 和 8 次，前者未达 7 次。HTML 媒体时间偶尔停在 0，无法确认真机情况。
+- Links: W-011
+
+## TR-20261215-021
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T19:03:14+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 31e2dc19d264ebc9120214a39e4d454b56223827 (dirty working tree)
+- Work: W-011
+- Procedure: npm test、npm run build:remake、5174 回环 python tests/pistol.py、mixed_audio.py（Chromium 和 Firefox）、slots.py、browsers.py、loading.py，独立服务 Chromium 强制 audio_fallback.py
+- Result: Passed
+- Evidence: 156 项。Chromium 音频时钟就绪后手枪单发 1/1、连发 4/4，UZI 8/8 和 16/16，自然结束与消耗一致，UZI 峰值 0.599 和 0.637。四席混合播放暂停前 Chromium 和 Firefox 各结束 11 和 23 次，未重启，静音续局通过。Chromium 禁用 Web Audio 冷启动 8/8 和 15/15。三引擎四席操作及十槽通过。
+- Links: W-011
+
 <!-- project-plan-orchestrator:tests:end -->
