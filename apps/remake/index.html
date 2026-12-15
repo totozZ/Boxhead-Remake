@@ -372,6 +372,17 @@
           bottom: calc(var(--bottom) + 4px); left: 50%; transform: translateX(-50%); margin: 0;
           max-width: 58vw; overflow: hidden; font-size: 11px;
         }
+        @media (min-width: 780px) {
+          main:has(#panel[hidden]):has(#second[hidden]) footer {
+            top: calc(var(--top) + 6px); bottom: auto;
+            left: calc(var(--left) + var(--safe-w) / 2 + 50px);
+            max-width: max(120px, calc(var(--safe-w) - 540px));
+          }
+          body:not(.online) main:has(#panel[hidden]):has(#second[hidden]) footer {
+            left: calc(var(--left) + var(--safe-w) / 2 + 95px);
+            max-width: max(120px, calc(var(--safe-w) - 560px));
+          }
+        }
         #pad { position: fixed; inset: var(--top) var(--right) var(--bottom) var(--left); height: auto; pointer-events: none; }
         #pad { z-index: 2; }
         #pad > * { pointer-events: auto; opacity: .62; box-shadow: 0 1px 5px #0007; }

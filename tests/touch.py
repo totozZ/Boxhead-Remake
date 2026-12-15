@@ -41,6 +41,11 @@ with sync_playwright() as pw:
             assert abs(canvas["width"]/canvas["height"]-4/3)<.01
         footer = page.locator("footer").bounding_box()
         assert footer["y"] + footer["height"] <= h
+        if w >= 780 and w > h:
+            hud = page.locator('aside').bounding_box()
+            score = page.locator('#combo').bounding_box()
+            assert hud['x'] + hud['width'] < footer['x']
+            assert footer['x'] + footer['width'] < score['x']
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         for selector in ['canvas','#stick','#shoot','#cycle','#pause-touch']:
             box = page.locator(selector).first.bounding_box()

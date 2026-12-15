@@ -248,4 +248,16 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: 153 项通过，单发 1/1、连发 4/4 自然结束，间隔 316、317、332 ms，录音峰值 0.8424。十槽、静音和三引擎四席通过。
 - Links: W-010
 
+## TR-20261215-019
+
+- Date: 2026-12-15
+- Timestamp: 2026-12-15T18:07:41+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 4b9de2a0aefd25946bd3f79e727df778b53f8212 (dirty working tree)
+- Work: W-010
+- Procedure: npm test、npm run build:remake、npm run replay、node tests/standalone.mjs，python tests 下 field_view、touch、browsers、group、coop、duel 和 latency 脚本
+- Result: Passed
+- Evidence: 153 项、18 图、回环 HTTPS/WSS、三引擎四席、2～4 人重赛、本地合作和对战通过。三端同位置截图 .local/w010-*.png，六尺寸触控、模拟安全区和旋转通过。模拟抖动镜头跳幅 P95 3px。
+- Links: W-010
+
 <!-- project-plan-orchestrator:tests:end -->

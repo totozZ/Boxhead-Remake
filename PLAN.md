@@ -2,7 +2,7 @@
 
 - Updated: 2026-12-15
 - Current objective: 四人网页合作与本机开服，详见 [总指令](docs/PLAN.md)、[路线图](docs/ROADMAP.md)、[历史进度](docs/PROGRESS.md)。
-- Current work unit: W-010
+- Current work unit: W-004
 
 ## Blockers
 
@@ -22,12 +22,12 @@ W-004 已收到第二轮用户反馈，待异地复测。无凭证推送被拒�
 | W-007 | P0 | feature | Done | Passed | W-006 | [多浏览器共同入房](docs/work/W-007.md) | TR-20261215-011 | — |
 | W-008 | P1 | feature | Done | Passed | W-007 | [内测反馈复制](docs/work/W-008.md) | TR-20261215-012 | — |
 | W-009 | P0 | feature | Done | Passed | W-008 | [首轮联机反馈修正](docs/work/W-009.md) | TR-20261215-014, TR-20261215-015 | — |
-| W-010 | P0 | maintenance | InProgress | Partial | W-009 | [第二轮联机体验反馈](docs/work/W-010.md) | TR-20261215-017, TR-20261215-018 | — |
+| W-010 | P0 | maintenance | Done | Passed | W-009 | [第二轮联机体验反馈](docs/work/W-010.md) | TR-20261215-017, TR-20261215-018, TR-20261215-019 | — |
 <!-- project-plan-orchestrator:work-items:end -->
 
 ## Next action
 
-W-010 继续三端视野对比，之后 W-004 异地复测。
+W-004 待授权后异地复测。收集两端暂停反馈、手机横屏上下视野和连发听感。待获凭证使用授权再同步 codex/remake。
 
 ## Record index
 

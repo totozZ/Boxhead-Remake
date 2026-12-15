@@ -391,7 +391,11 @@ async function boot() {
   function fitScene() {
     const wide = panel.hidden && coarse.matches && innerWidth > innerHeight && (!game.partner || renderer.viewer !== undefined);
     const ratio = innerWidth / innerHeight;
-    const width = wide ? Math.min((assets.room.size[0] - 2) * 32, Math.round(480 * ratio)) : 640;
+    // Preserve desktop world area where possible. Limit ultra-wide views to 25 tiles.
+    const width = wide ? Math.min(
+      (assets.room.size[0] - 2) * 32, 800,
+      Math.round(Math.sqrt(640 * 480 * ratio)), Math.round(480 * ratio),
+    ) : 640;
     const height = wide ? Math.round(width / ratio) : 480;
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
