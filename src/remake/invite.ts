@@ -11,6 +11,8 @@ export function inviteCode(text: string): string {
     return validRoom(code) ? code : '';
   }
   const link = /^(?:https?:\/\/[^\s/?#]+\/)?\?([^\s#?]+)(?:#\S*)?$/i.exec(input);
+  const compact=link?.[1].match(/^i=(\d{9})[a-f0-9]{48}$/);
+  if (compact) return validRoom(compact[1])?compact[1]:'';
   const fields = (link?.[1] ?? input).split('&');
   if (!link && !/^room=\d{9}$/.test(input)) return '';
   const codes = fields.filter(field => /^(online|room)=/.test(field) && !/^room=\d{1,2}$/.test(field));

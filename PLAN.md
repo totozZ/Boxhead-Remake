@@ -2,11 +2,11 @@
 
 - Updated: 2026-12-16
 - Current objective: 异变玩法、角色外观和四人网页内测，详见 [总指令](docs/PLAN.md)、[路线图](docs/ROADMAP.md)、[历史进度](docs/PROGRESS.md)。
-- Current work unit: W-004
+- Current work unit: W-017
 
 ## Blockers
 
-W-004 已收到第二轮用户反馈，待异地复测。远端最近匿名核对为 debfa5d，本地新增提交无凭证推送受阻。
+W-004 已收到第二轮用户反馈，待异地复测。远端已核对包含 W-016。W-017 本地验证通过，真实公网 HTTPS 重置或超时，待不同网络验证。
 
 ## Work queue
 
@@ -29,11 +29,12 @@ W-004 已收到第二轮用户反馈，待异地复测。远端最近匿名核�
 | W-014 | P0 | feature | Done | Passed | W-013 | [超级异变](docs/work/W-014.md) | TR-20261216-011 | — |
 | W-015 | P0 | feature | Done | Passed | W-013 | [围城者双技能与抓投备案](docs/work/W-015.md) | TR-20261216-009 | — |
 | W-016 | P0 | feature | Done | Passed | W-014 | [解锁顺序与成长节奏](docs/work/W-016.md) | TR-20261216-013 | — |
+| W-017 | P0 | feature | Implemented | Partial | W-016 | [外网邀请与输入延迟](docs/work/W-017.md) | TR-20261216-014, TR-20261216-015, TR-20261216-016, TR-20261216-017, TR-20261216-018 | — |
 <!-- project-plan-orchestrator:work-items:end -->
 
 ## Next action
 
-W-004 待授权后用同版本网页复测异变四人房，关注第 10 波鼓舞者紫圈交叠、加速压力和外观辨识度。W-015、W-014 本地通过。按 W-016 复测早期放墙、单人第 2 波和多人第 5 波、隔波选卡和后期输出。
+W-017 待不同网络验证临时域名、HTTPS、WSS 和新邀请入房。W-004 待授权后用同版本网页复测异变四人房，关注第 10 波鼓舞者紫圈交叠、加速压力和外观辨识度。W-015、W-014 本地通过。按 W-016 复测早期放墙、单人第 2 波和多人第 5 波、隔波选卡和后期输出。
 
 ## Record index
 

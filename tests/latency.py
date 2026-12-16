@@ -8,6 +8,11 @@ const translate = CanvasRenderingContext2D.prototype.translate;
 window.samples = [];
 window.arrivals = [];
 let delay = 0;
+window.edges = [];
+let pendingEdge;
+for (const type of ['keydown','keyup']) window.addEventListener(type, e=>{
+  if (e.code==='ArrowRight') pendingEdge={time:performance.now(),x:type==='keydown'?1:0};
+});
 
 CanvasRenderingContext2D.prototype.translate = function(x,y) {
   if (this.canvas === document.querySelector("canvas") && x < -500 && y < -500)
@@ -26,10 +31,16 @@ window.WebSocket = class extends WebSocket {
   }
   send(data) {
     const m = JSON.parse(data);
+    if(m.type==='input' && pendingEdge && m.x===pendingEdge.x){
+      edges.push(performance.now()-pendingEdge.time);
+      pendingEdge=undefined;
+    }
     if(m.type === 'input' && m.x && !window.firstInput) window.firstInput = performance.now();
+    if(m.type === 'input' && !m.x && window.upAt && !window.stoppedAt) window.stoppedAt = performance.now();
     setTimeout(()=>{if(this.readyState===1)super.send(data)},window.jitter ? 25 : 250);
   }
 };
+window.addEventListener('keyup',e=>{ if(e.code==='ArrowRight') window.upAt=performance.now() });
 window.addEventListener('keydown',e=>{ if(e.code==='ArrowRight') window.downAt=performance.now() });
 '''
 
@@ -66,6 +77,16 @@ def test(browser, url, jitter=False):
         print('Loopback + simulated jitter',stats,flush=True)
         assert stats['peak'] > 100 and min(stats['left'],stats['right']) > 32
         assert stats['jumpP95'] <= 4
+        host.evaluate('edges.length=0')
+        for i in range(12):
+            host.keyboard.down('ArrowRight')
+            host.wait_for_timeout(63+i*3)
+            host.keyboard.up('ArrowRight')
+            host.wait_for_timeout(61+i*2)
+        times = sorted(host.evaluate('edges'))
+        assert len(times) == 24, times
+        print(f'24 start/stop events, median {times[12]:.1f}ms, P95 {times[22]:.1f}ms')
+        assert times[22] < 60
         return
     host.wait_for_timeout(800)
     host.keyboard.up('ArrowRight')
@@ -76,6 +97,9 @@ def test(browser, url, jitter=False):
         samples.at(-1)[1],firstInput-downAt];
     }''')
     print(f'500ms simulated RTT, send {sent:.1f}ms, first drawn movement {ms:.1f}ms, travel {travel}px')
+    stop = host.evaluate('stoppedAt-upAt')
+    print(f'Stop sent after {stop:.1f}ms')
+    assert 0 <= stop < 100 and 0 <= sent < 100
     print(host.locator('#netinfo').inner_text())
     assert 0 <= ms < 150 and travel > 55
     host.keyboard.press('p')

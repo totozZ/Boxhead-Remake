@@ -36,9 +36,19 @@ export type Scene = Room & {
 type Context = CanvasRenderingContext2D;
 const path = '/remake-assets/';
 async function json<T>(name: string): Promise<T> {
-  const response = await fetch(path + name + '.json');
-  if (!response.ok) throw Error(name);
-  return response.json();
+  const url = path + name + '.json';
+  try {
+    const response = await fetch(url);
+    if (response.ok) return await response.json();
+    if (![502,503,504].includes(response.status)) throw Error(name);
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+  }
+  // Retry just the missing resource after a transient network or gateway error.
+  await new Promise(resolve => setTimeout(resolve,250));
+  const retry = await fetch(url);
+  if (!retry.ok) throw Error(name);
+  return retry.json();
 }
 
 export async function load(number = 12, online = false) {

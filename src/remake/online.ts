@@ -32,6 +32,8 @@ export function connectRoom(code: string, hooks: RoomHooks) {
     ...hooks,
     maxPlayers: 4,
     stats(text) { info.textContent = text; },
+    retryHandshake: true,
+    disconnected() { invite.hidden = true; },
     end: forgetSeat,
     rehost(settings) { location.replace(roomURL(settings) + '&capacity=' + room.capacity); },
     seat(code, _index, key) {
@@ -44,7 +46,8 @@ export function connectRoom(code: string, hooks: RoomHooks) {
         const external = document.querySelector<HTMLMetaElement>('meta[name="invite-origin"]')?.content;
         const target = new URL(roomURL(code), external || location.href);
         const access = document.querySelector<HTMLMetaElement>('meta[name="playtest"]')?.content;
-        if (access) target.searchParams.set('access',access);
+        if (access && external) target.search='?i='+code+access;
+        else if (access) target.searchParams.set('access',access);
         const link = target.href;
         if (share) {
           try {

@@ -28,6 +28,8 @@ export interface RoomSocket {
 export function session(code: string, createSocket: () => RoomSocket, hooks: RoomHooks & {
   seat(code: string, index: number, key: string): void;
   stats(text: string): void;
+  retryHandshake?: boolean;
+  disconnected?(): void;
   end(): void;
 }, resumeKey = '') {
   let socket: RoomSocket, index = 0, key = resumeKey, stopped = false, attempts = 0;
@@ -98,10 +100,13 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       return;
     }
     const current = socket;
+    let joined = false;
     retired = false;
     lastMessage = Date.now();
     socket.onopen = () => {
-      if (!stopped && current === socket) send({ type: 'join', code, key, growth: code[2]==='6' && hooks.maxPlayers===4 || undefined, maxPlayers: hooks.maxPlayers, capacity: code.length === 3 ? hooks.capacity : undefined, encoding: 'deflate1', compressLobby: true,
+      if (stopped || retired || current !== socket || joined) return;
+      joined = true;
+      send({ type: 'join', code, key, growth: code[2]==='6' && hooks.maxPlayers===4 || undefined, maxPlayers: hooks.maxPlayers, capacity: code.length === 3 ? hooks.capacity : undefined, encoding: 'deflate1', compressLobby: true,
         character: key ? undefined : hooks.preferred });
     };
     socket.onmessage = e => {
@@ -201,6 +206,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       if (stopped || retired || current !== socket) return;
       cancelWakeups();
       retired = true;
+      hooks.disconnected?.();
       offlineTitle = '';
       active = false;
       if (e.code >= 4000 && e.reason !== 'busy' && e.reason !== 'timeout') {
@@ -217,6 +223,14 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       }
       if (offline) {
         hooks.lobby('网络已断开', '联网后自动重连，房间保留时间有限', '重试');
+        return;
+      }
+      // A lost handshake cannot have allocated a seat. Once join is sent,
+      // avoid a second anonymous join when the seat reply may have been lost.
+      if (hooks.retryHandshake && !key && !joined && e.code === 1006 && attempts < 2) {
+        attempts++;
+        hooks.lobby('正在连接', '实时连接未建立，正在重试 ' + attempts + ' / 2', '');
+        retryTimer = setTimeout(open, attempts === 1 ? 400 : 1200);
         return;
       }
       if (!key || ++attempts > 12 || e.reason === 'busy') {

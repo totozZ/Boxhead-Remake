@@ -381,8 +381,10 @@ async function boot() {
   const preview = new MovementPreview();
   const motionStats = new MotionStats();
   const motion = new SceneMotion();
+  let wasMoving = false;
   let needsDraw = false;
   function clear() {
+    wasMoving = false;
     preview.clear();
     motion.clear();
     needsDraw = false;
@@ -622,6 +624,14 @@ async function boot() {
       if (game.ticks === 0) ending = 0;
       elapsed += Math.max(0, Math.min(200, now - previous));
       previous = now;
+      // Sample starts and stops on the next paint. Rephase the normal input
+      // clock instead of adding a second predicted step for a held direction.
+      if (net && !game.draft) {
+        const moving = touch.moving || down(p1.left,p2.left) || down(p1.right,p2.right)
+          || down(p1.up,p2.up) || down(p1.down,p2.down);
+        if (moving !== wasMoving || elapsed >= 200) elapsed = 1000 / game.rate;
+        wasMoving = moving;
+      }
       if (game.draft) {
         if (net) elapsed=0;
         while (elapsed>=40 && game.draft) {

@@ -43,6 +43,7 @@ export class TouchInput {
     this.x = this.y = 0;
     this.pressed = this.cycle = false;
   }
+  get moving() { return !!(this.x || this.y); }
   sample(): Input & { cycle: boolean } {
     const input = { x: this.x, y: this.y, held: this.trigger !== undefined,
       fire: this.pressed, cycle: this.cycle };

@@ -440,4 +440,64 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: 177项单测，含十波5次选卡、三种异变入口顺序、58节点。18图回放、三端构建资源检查、Chromium数字键与触控放墙、经典十槽通过。脚本单人1238帧、双人1777帧清首波。四席脚本选卡、暂停、重连、离席、超时、注入团灭重赛通过。64个定波及48局连续模拟。
 - Links: W-016
 
+## TR-20261216-014
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T21:57:39+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 9405c9900445ee2daa5c625dc58439cec7d0048c (dirty working tree)
+- Work: W-017
+- Procedure: 旧版单次授权临时公网，Chromium 本机房主复制后新上下文 HTTPS 进房，回车停服
+- Result: Failed
+- Evidence: 房主就绪后访客连续三次 ERR_CONNECTION_CLOSED，未进入页面。回车后隧道已退出，测试管道保持打开时 Node 等待超时。旧邀请另测 TLS 失败和 HTTP 530。
+- Links: W-017
+
+## TR-20261216-015
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T22:09:12+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 9405c9900445ee2daa5c625dc58439cec7d0048c (dirty working tree)
+- Work: W-017
+- Procedure: 授权临时公网实测，检查隧道注册、HTTPS 自检、失败换域名和退出，另以首查等待 12 秒及 62 秒比较
+- Result: Failed
+- Evidence: 可注册中转节点，但新域名 HTTPS 多次 ECONNRESET，偶发 ABORT_ERR，换域名仍失败。未到公网 WSS 和入房。未发出错误邀请，复核 cloudflared 及带 --public 的服务均为零。未更改机器网络配置。
+- Links: W-017
+
+## TR-20261216-016
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T22:09:39+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 9405c9900445ee2daa5c625dc58439cec7d0048c (dirty working tree)
+- Work: W-017
+- Procedure: tests/standalone.py 共享连接层回归
+- Result: Failed
+- Evidence: 微信模拟器首次握手失败后未出现原有的手动重试，tests/wechat.py:147 超时。将新增自动握手重试改为仅网页主动开启，保留微信行为。
+- Links: W-017
+
+## TR-20261216-017
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T22:11:27+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 9405c9900445ee2daa5c625dc58439cec7d0048c (dirty working tree)
+- Work: W-017
+- Procedure: npx tsc、npm test、网页与微信双构建、test:bundles、standalone.mjs、loading、host_direct、playtest、latency、browsers、bench:rooms
+- Result: Passed
+- Evidence: 179 项通过。回环 HTTPS/WSS 与模拟公网故障重试、换域名、错误实例拒绝、短邀请、冷启动重试、停服和三引擎四人通过。大厅 777401 B（注入一次 502）。模拟 500ms RTT 首绘 12.5ms，抖动下 24 次起停发送中位 11.0ms、P95 16.2ms。8 房 16 客户端最慢 24.98Hz，服务端 tick P95 2.53ms。非异地结果。
+- Links: W-017
+
+## TR-20261216-018
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T22:12:44+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 9405c9900445ee2daa5c625dc58439cec7d0048c (dirty working tree)
+- Work: W-017
+- Procedure: 网页重试独立开关后重跑 python -X utf8 tests/standalone.py
+- Result: Passed
+- Evidence: 30.12 秒席位过期，六个尺寸触控，微信双构建横竖屏模拟，丢包、重复及延时、重连、闲置流量、网页匹配画面、暂停、刷新、重赛、退出均通过。无真机或异地结论。
+- Links: W-017
+
 <!-- project-plan-orchestrator:tests:end -->

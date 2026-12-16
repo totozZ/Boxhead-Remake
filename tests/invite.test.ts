@@ -3,7 +3,7 @@ import { inviteCode } from '../src/remake/invite';
 import { roomURL } from '../src/remake/online';
 
 it('accepts shared room numbers and canonical invitations including leading zeroes', () => {
-  for (const value of ['010123456',' ０１０ １２３ ４５６ ','房间号：010-123-456',
+  for (const value of ['https://example.org/?i=010123456'+'b'.repeat(48),'010123456',' ０１０ １２３ ４５６ ','房间号：010-123-456',
     'Boxhead 双人合作 · 010123456','room=010123456',roomURL('010123456'),
     'https://example.org/'+roomURL('010123456')+'&extra=data#fragment'])
     expect(inviteCode(value)).toBe('010123456');

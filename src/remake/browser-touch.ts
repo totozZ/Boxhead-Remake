@@ -40,5 +40,5 @@ export function bindTouch(pause: () => void) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pause();
   });
-  return { clear, sample: () => input.sample() };
+  return { clear, get moving() { return input.moving; }, sample: () => input.sample() };
 }

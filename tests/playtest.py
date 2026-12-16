@@ -96,6 +96,7 @@ with sync_playwright() as pw, launch() as server:
         assert host.request.get(base+'/health').json() == {'rooms':1,'clients':4}
         server.communicate('\n',timeout=10)
         assert server.returncode == 0
+        expect(host.locator('#invite')).to_be_hidden()
         try:
             guest.request.get(invite, timeout=5000)
         except Error as exc:

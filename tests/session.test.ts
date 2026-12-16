@@ -5,7 +5,7 @@ import { session, type RoomSocket } from '../src/remake/session';
 
 afterEach(() => vi.useRealTimers());
 
-function setup(resumeKey = '') {
+function setup(resumeKey = '', cold = false) {
   vi.useFakeTimers();
   const sockets: RoomSocket[] = [];
   const sent: string[] = [];
@@ -20,15 +20,42 @@ function setup(resumeKey = '') {
     };
     sockets.push(socket);
     return socket;
-  }, { state, lobby, rehost, start: vi.fn(), end, seat: vi.fn(), stats,
+  }, { state, lobby, rehost, retryHandshake: true, start: vi.fn(), end, seat: vi.fn(), stats,
     preferred: 'Bambo', roster }, resumeKey);
   const socket = sockets[0];
   const message = (value: object) => socket.onmessage!({data: JSON.stringify(value)});
+  if (cold) return { socket, sockets, client, message, sent, state, stats, roster, lobby, end, rehost };
   if (resumeKey) socket.onopen!();
   message({type:'seat',key:'resume',code:'010123456',index:0});
   if (!resumeKey) message({type:'start',epoch:1,ticks:0});
   return { socket, sockets, client, message, sent, state, stats, roster, lobby, end, rehost };
 }
+
+it('retries two failed handshakes, ignores late opens and allows manual recovery', () => {
+  const {client,sockets,lobby,sent} = setup('', true);
+  for (const [i,wait] of [400,1200,2000].entries()) {
+    sockets[i].onclose!({code:1006,reason:''});
+    sockets[i].onopen!();
+    vi.advanceTimersByTime(wait);
+  }
+  expect(sent).toHaveLength(0);
+  expect(sockets).toHaveLength(3);
+  expect(lobby).toHaveBeenLastCalledWith('连接失败',expect.any(String),'重试');
+  client.ready();
+  sockets[3].onopen!();
+  expect(JSON.parse(sent[0]).type).toBe('join');
+  client.leave();
+});
+
+it('does not duplicate an anonymous join if the seat response is lost', () => {
+  const {client,sockets,socket,lobby} = setup('', true);
+  socket.onopen!();
+  socket.onclose!({code:1006,reason:''});
+  vi.advanceTimersByTime(3000);
+  expect(sockets).toHaveLength(1);
+  expect(lobby).toHaveBeenLastCalledWith('连接失败',expect.any(String),'重试');
+  client.leave();
+});
 
 it('recovers once when only heartbeats and duplicate frames arrive without a close callback', () => {
   const {client,socket,sockets,message,lobby,state,sent} = setup();
