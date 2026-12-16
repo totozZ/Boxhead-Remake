@@ -320,4 +320,28 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: 158 项单测和构建通过。Chromium 录音手枪 1/1、4/4 和 UZI 8/8、16/16，UZI 峰值 0.587、0.602。四席混音暂停前 Chromium 结束 11 次、Firefox 22 次、WebKit 两轮 11 和 10 次，均无播放中重启，静音续局通过。Chromium 注入停顿后 8/8 和 15/15。三引擎四席操作、十槽、加载、模拟 500 ms RTT 和抖动通过。
 - Links: W-011
 
+## TR-20261216-004
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T15:40:42+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 9ed177cc87e72f6cd14de4d6944d76c252ad819c (dirty working tree)
+- Work: W-012
+- Procedure: npm test，python tests/touch.py 和 tests/wechat.py
+- Result: Failed
+- Evidence: 初版新增对战单测缺少伙伴出生点，已修正测试地图。六张角色卡在 568×320 横屏造成面板溢出，微信模拟器原四角色轮换不再回到首位。保留历史失败记录，修正后另测。
+- Links: W-012
+
+## TR-20261216-005
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T15:42:19+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 9ed177cc87e72f6cd14de4d6944d76c252ad819c (dirty working tree)
+- Work: W-012
+- Procedure: npm test、npm run build:remake、npm run build:wechat、npm run test:bundles。运行 tests/mutants.py，ENGINE 分别选择 chromium、firefox、webkit，另跑 characters.py、settings.py、slots.py、touch.py、online.py、browsers.py、wechat.py。
+- Result: Passed
+- Evidence: 162 项单测通过，包含经典模式隔离、突进预警与受击打断、墙体、破甲和快照。网页和微信构建及资源核对通过。三引擎分别开四席异变回环房，各房在 114、114、115 帧的四份怪物数组相同，含 runner、shell、zombie。六角色渲染不同，六种触控模拟尺寸同排显示。原有四席、双人重连重赛、十槽、设置和微信横竖屏模拟通过。桌面与手机模拟选角截图及人工摆放的怪物对照画面仅存 .local。
+- Links: W-012
+
 <!-- project-plan-orchestrator:tests:end -->

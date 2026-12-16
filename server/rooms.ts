@@ -6,6 +6,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Game, isSlot, type Input, type Room as MapData } from '../src/remake/core';
 import { snapshot, recordFloor, type FloorMarks } from '../src/remake/snapshot';
+import { roomPrefix } from '../src/remake/invite';
 import { isCharacter, type Character } from '../src/remake/characters';
 
 const idle = (): Input => ({ x: 0, y: 0, fire: false });
@@ -124,7 +125,7 @@ export function attachRooms(server: Server, loadMap = localMap, authorized?: (re
       if (!room || !seat) {
         if (m.type !== 'join' || typeof m.code !== 'string') return ws.close(4000, 'invalid');
         let code = m.code;
-        if (/^(0[1-9]|1[0-8])[0-3]$/.test(code)) {
+        if (roomPrefix(code)) {
           if (m.key) return ws.close(4000, 'invalid');
           if (rooms.size >= 64) return ws.close(4000, 'busy');
           do { code = m.code + randomInt(100000, 1000000); } while (rooms.has(code));

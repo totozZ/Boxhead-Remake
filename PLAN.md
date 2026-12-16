@@ -1,7 +1,7 @@
 # Boxhead-Remake Project Plan
 
 - Updated: 2026-12-16
-- Current objective: 四人网页合作与本机开服，详见 [总指令](docs/PLAN.md)、[路线图](docs/ROADMAP.md)、[历史进度](docs/PROGRESS.md)。
+- Current objective: 异变玩法、角色外观和四人网页内测，详见 [总指令](docs/PLAN.md)、[路线图](docs/ROADMAP.md)、[历史进度](docs/PROGRESS.md)。
 - Current work unit: W-004
 
 ## Blockers
@@ -24,11 +24,12 @@ W-004 已收到第二轮用户反馈，待异地复测。无凭证推送被拒�
 | W-009 | P0 | feature | Done | Passed | W-008 | [首轮联机反馈修正](docs/work/W-009.md) | TR-20261215-014, TR-20261215-015 | — |
 | W-010 | P0 | maintenance | Done | Passed | W-009 | [第二轮联机体验反馈](docs/work/W-010.md) | TR-20261215-017, TR-20261215-018, TR-20261215-019 | — |
 | W-011 | P0 | maintenance | Done | Passed | W-010 | [UZI 连发听感](docs/work/W-011.md) | TR-20261215-021, TR-20261216-002, TR-20261216-003 | — |
+| W-012 | P0 | feature | Done | Passed | W-011 | [异变与换皮](docs/work/W-012.md) | TR-20261216-005 | — |
 <!-- project-plan-orchestrator:work-items:end -->
 
 ## Next action
 
-W-004 待授权后复测真实 Safari 和异地四人混音，关注首声、交错连发和暂停残响。待获凭证使用授权再同步 codex/remake。
+W-004 待授权后用同版本网页复测异变四人房，关注预警可读性、破甲追击和外观辨识度。待获凭证使用授权再同步 codex/remake。
 
 ## Record index
 

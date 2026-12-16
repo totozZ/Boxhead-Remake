@@ -31,11 +31,15 @@ export type Input = {
   weapon?: Slot;
 };
 export const fps = 25;
-export const difficulties = [
+export const classicDifficulties = [
   { label: '新手', wave: 1, multiplier: 1 },
   { label: '进阶', wave: 10, multiplier: 10 },
   { label: '专家', wave: 20, multiplier: 30 },
   { label: '噩梦', wave: 35, multiplier: 50 },
+] as const;
+export const difficulties = [
+  ...classicDifficulties,
+  { label: '异变', wave: 1, multiplier: 1, mutants: true },
 ] as const;
 export type GameOptions = {
   coop?: boolean;
@@ -121,10 +125,16 @@ export class Actor {
   constructor(
     public x: number,
     public y: number,
-    readonly kind: 'player' | 'zombie' | 'devil' = 'zombie',
+    readonly kind: 'player' | 'zombie' | 'devil' | 'runner' | 'shell' = 'zombie',
   ) {
-    if (kind === 'zombie') this.action = 'Zombie_Stand';
-    this.hp = kind === 'devil' ? 1000 : kind === 'player' ? 200 : 100;
+    this.action = this.idleAction;
+    this.hp = kind === 'devil' ? 1000 : kind === 'player' ? 200 : kind === 'shell' ? 250 : 100;
+  }
+  get idleAction() {
+    return this.kind === 'player' || this.kind === 'devil' ? 'Stand' : 'Zombie_Stand';
+  }
+  get armored() {
+    return this.kind === 'shell' && this.hp > 100;
   }
   opacity(rate = fps) {
     return this.action === 'Dead'
@@ -534,6 +544,7 @@ export class Game {
     const facing = actor.impact?.facing ?? actor.dir;
     actor.target = undefined;
     actor.wait = 0;
+    if (actor.kind === 'runner') actor.attackDelay = 40;
     if (length) actor.dir = direction(-dx, -dy);
     const action = this.hitPose();
     actor.impact = {
@@ -575,7 +586,7 @@ export class Game {
       if (actor.hp > 0) {
         actor.dir = hit.facing;
         actor.wait = 3;
-        actor.animate(actor.kind !== 'zombie' ? 'Stand' : 'Zombie_Stand', 0);
+        actor.animate(actor.idleAction, 0);
       }
     }
     return true;
@@ -643,9 +654,12 @@ export class Game {
         )
       )
         continue;
-      this.enemies.push(
-        new Actor(x + 0.5, y + 0.5, devil ? 'devil' : 'zombie'),
-      );
+      // Replace slots, keeping wave counts, spawn RNG and progression unchanged.
+      const slot = (this.rules.total - this.remaining) % 5;
+      const mutant = 'mutants' in this.difficulty;
+      const kind = devil ? 'devil' : mutant && slot === 0 ? 'runner'
+        : mutant && slot === 2 ? 'shell' : 'zombie';
+      this.enemies.push(new Actor(x + 0.5, y + 0.5, kind));
       if (devil) {
         this.devilRemaining--;
         this.devilTimer = this.devils.spawnDelay;
@@ -1230,6 +1244,23 @@ export class Game {
     this.reserved[this.key(z.x,z.y)] += change;
     if (z.target) this.reserved[this.key(z.target[0],z.target[1])] += change;
   }
+  // A runner telegraphs for 15 ticks, then follows the normal collision-aware
+  // route for 18 fast steps. Close combat and knockback cancel the rush.
+  private runnerSpeed(z: Actor, distance: number, base: number) {
+    if (z.action === 'Windup') {
+      if (++z.frame < 15) return 0;
+      z.animate('Zombie_Stand', 0);
+      z.attackDelay = 75;
+    } else if (z.attackDelay > 0) {
+      z.attackDelay--;
+    } else if (distance <= 7) {
+      z.animate('Windup', 0);
+      return 0;
+    }
+    if (z.attackDelay > 57) return .24;
+    if (z.action === 'Rush') z.animate('Zombie_Stand', 0);
+    return base * 1.7;
+  }
   private pursue(z: Actor) {
     let p = this.player;
     for (let i = 1; i < this.team.length; i++) {
@@ -1238,7 +1269,7 @@ export class Game {
           Math.hypot(candidate.x - z.x, candidate.y - z.y) < Math.hypot(p.x - z.x, p.y - z.y))) p = candidate;
     }
     const devil = z.kind === 'devil';
-    const speed = this.rules.speed * (devil ? 2 : 1);
+    let speed = this.rules.speed * (devil ? 2 : 1);
     if (this.advanceImpact(z) && z.hp > 0) return;
     if (z.hp <= 0) {
       if (z.action === 'Dead') z.corpseTicks--;
@@ -1282,9 +1313,16 @@ export class Game {
     ) {
       z.target = undefined;
       z.dir = direction(dx, dy);
+      if (z.kind === 'runner') z.attackDelay = 45;
       z.animate('Zombie_Attack', 0);
       this.enemyVoice(546);
       return;
+    }
+    if (z.kind === 'runner') {
+      speed = this.runnerSpeed(z, Math.hypot(dx, dy), speed);
+      if (!speed) return;
+    } else if (z.kind === 'shell') {
+      speed *= z.armored ? .8 : 1.9;
     }
     const cell = this.key(x, y);
     const breach = this.distance[cell] === Infinity ? this.breach : undefined;
@@ -1331,7 +1369,8 @@ export class Game {
       v = z.target[1] - z.y,
       d = Math.hypot(u, v);
     z.dir = direction(u, v);
-    z.animate(devil ? 'Walk' : 'Zombie_Walk', 0.34);
+    const rushing = z.kind === 'runner' && z.attackDelay > 57;
+    z.animate(devil ? 'Walk' : rushing ? 'Rush' : 'Zombie_Walk', rushing ? .68 : .34);
     if (d <= speed) {
       [z.x, z.y] = z.target;
       z.target = undefined;

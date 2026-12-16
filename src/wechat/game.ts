@@ -4,12 +4,12 @@ import { session } from '../remake/session';
 import { FrameMeter } from '../remake/frame-meter';
 import { clipVolume } from '../remake/audio';
 import { inviteCode, validRoom as valid } from '../remake/invite';
-import { captions, isCharacter, nextCharacter, type Character } from '../remake/characters';
+import { baseCharacters, captions, isCharacter, nextCharacter, type Character } from '../remake/characters';
 import { applySnapshot } from '../remake/snapshot';
 import { findHost } from './discovery';
 import { privateIPv4, roomPort } from '../remake/lan';
 import { defaultEndpoint, openSocket } from './socket';
-import { difficulties, Game } from '../remake/core';
+import { classicDifficulties as difficulties, Game } from '../remake/core';
 import { Renderer, type Scene, type Xsi } from '../remake/render';
 import { TouchInput } from '../remake/touch';
 
@@ -444,10 +444,10 @@ function begin(f: Finger) {
         confirmHold: false, confirmType: 'done', keyboardType: 'text' });
     } else if (id === 'character') {
       if (net) {
-        pendingCharacter = nextCharacter(roster[net.index]);
+        pendingCharacter = nextCharacter(roster[net.index], baseCharacters);
         net.choose(pendingCharacter);
       } else {
-        rememberCharacter(nextCharacter(renderer.character));
+        rememberCharacter(nextCharacter(renderer.character, baseCharacters));
         select(room);
       }
     } else if (id === 'difficulty') {

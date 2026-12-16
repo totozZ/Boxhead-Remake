@@ -1,4 +1,5 @@
-export const validRoom = (value: string) => /^(0[1-9]|1[0-8])[0-3][0-9]{6}$/.test(value);
+export const roomPrefix = (value: string) => /^(0[1-9]|1[0-8])[0-4]$/.test(value);
+export const validRoom = (value: string) => roomPrefix(value.slice(0,3)) && /^[0-9]{6}$/.test(value.slice(3));
 
 // Extract only a room number. Never navigate to a pasted host or forward its other parameters.
 export function inviteCode(text: string): string {

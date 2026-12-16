@@ -3,7 +3,7 @@ import { connectRoom, roomURL } from './online';
 import { bindFeedback } from './feedback';
 import { MovementPreview, MotionStats, SceneMotion } from './prediction';
 import { FrameMeter } from './frame-meter';
-import { inviteCode } from './invite';
+import { inviteCode, roomPrefix, validRoom } from './invite';
 import { captions, isCharacter } from './characters';
 import { applySnapshot } from './snapshot';
 import { bindTouch } from './browser-touch';
@@ -79,7 +79,7 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   const requestedCapacity = Number(params.get('capacity'));
   const onlineCode = params.get('online') ?? '';
-  const online = /^(0[1-9]|1[0-8])[0-3]([0-9]{6})?$/.test(onlineCode);
+  const online = roomPrefix(onlineCode) || validRoom(onlineCode);
   if (online) {
     for (const key of [...params.keys()]) params.delete(key);
     params.set('mode', 'coop');
@@ -258,10 +258,18 @@ async function boot() {
     }
     try { localStorage.setItem(preferenceKey, JSON.stringify(data)); } catch { /* Optional. */ }
   }
+  function setPortrait(card: HTMLElement, index: number) {
+    const character = characters[index];
+    const custom = character === 'Frost' || character === 'Ember';
+    card.classList.toggle('costume', custom);
+    card.style.backgroundImage = custom
+      ? 'url(' + renderer.portrait(character).toDataURL() + ')'
+      : 'url(/remake-assets/portrait-' + (index + 1) + '.png)';
+  }
   function portrait(index: number) {
     const card = document.createElement('div');
     card.className = 'portrait';
-    card.style.backgroundImage = 'url(/remake-assets/portrait-' + (index + 1) + '.png)';
+    setPortrait(card,index);
     return card;
   }
   const capacity = document.querySelector<HTMLSelectElement>('#capacity')!;
@@ -270,7 +278,8 @@ async function boot() {
   const partnerCard = portrait(skin2.selectedIndex);
   partnerChoice.prepend(partnerCard);
   function updateLinks() {
-    partnerCard.style.backgroundImage = 'url(/remake-assets/portrait-' + (skin2.selectedIndex + 1) + '.png)';
+    setPortrait(partnerCard,skin2.selectedIndex);
+    document.querySelector<HTMLElement>('#mutants')!.hidden = mode.value === 'duel' || difficulty.value !== '4';
     if (!game.ticks && !replay && !online) button.textContent = mode.value === 'coop' ? '开始本地合作' : '开始游戏';
     network.hidden = online || mode.value !== 'coop' || (!!game.ticks && !game.result);
     document.querySelector<HTMLAnchorElement>('#host')!.href = roomURL(String(number).padStart(2, '0') + difficulty.value) + '&capacity=' + capacity.value;
