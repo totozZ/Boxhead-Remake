@@ -2,6 +2,8 @@
 export const slots = [1,2,3,4,5,6,7,8,9,10] as const;
 export type Slot = typeof slots[number];
 export const isSlot = (value: unknown): value is Slot => slots.includes(value as Slot);
+// Keep the internal IDs stable for snapshots, inventory and animation clips.
+export const fieldOrder:readonly Slot[] = [1,6,2,4,3,5,7,8,9,10];
 // HUD label, localized name, unlock, initial capacity, double and quadruple capacity.
 export const inventory = {
   1:  ['PISTOL', '手枪', 1, 0, Infinity, Infinity],
@@ -60,8 +62,20 @@ for (const [level,slot,label] of changes) {
 }
 upgrades.sort(([a],[b]) => a-b);
 
-export function automatic(slot: Slot, best: number) {
-  return slot === 1 ? best >= 3 : slot === 2 || (slot === 3 && best >= 18) ||
+// Use the same nine unlock milestones as classic, in field order.
+export const fieldUnlock = (slot:Slot) => inventory[slots[fieldOrder.indexOf(slot)]][2];
+const fieldAuto = 22; // The shotgun now unlocks at 20, after its classic auto milestone.
+export const fieldUpgrades:[number,string][] = upgrades.map(([level,label]):[number,string]=>{
+  const pos=slots.findIndex(slot=>inventory[slot][2]===level);
+  if (pos>0) {
+    const slot=fieldOrder[pos];
+    return [level,'解锁 ['+((pos+1)%10)+'] '+inventory[slot][1]];
+  }
+  return [level===18 ? fieldAuto : level,label];
+}).sort(([a],[b])=>a-b);
+
+export function automatic(slot: Slot, best: number, field=false) {
+  return slot === 1 ? best >= 3 : slot === 2 || (slot === 3 && best >= (field ? fieldAuto : 18)) ||
     (slot === 8 && best >= 59) || (slot === 10 && best >= 78);
 }
 function rapid(slot: Slot, best: number) {

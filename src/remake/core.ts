@@ -1,6 +1,6 @@
-import { fresh, offer, pressure, value, type Draft, type Growth, type Attribute } from './growth.ts';
+import { fresh, offer, pressure, rewardWave, value, type Draft, type Growth, type Attribute } from './growth.ts';
 import { inside, leapPoint, rainPoints, siegeRules as siege, type Siege } from './siege.ts';
-import { applyMilestones, automatic, capacity, effectLevels, interval, inventory,
+import { fieldOrder, fieldUnlock, fieldUpgrades, upgrades, applyMilestones, automatic, capacity, effectLevels, interval, inventory,
   isSlot, reach, slots, strength, widthLevel, type EffectSlot, type Slot } from './progression.ts';
 export { capacity, isSlot, slots, upgrades, type Slot } from './progression.ts';
 
@@ -272,16 +272,21 @@ export class Game {
   set shot(value: PlayerState["shot"]) { this.team[0].shot = value; }
   get ammoLimit() { return capacity(2, this.best); }
   get shellLimit() { return capacity(3, this.best); }
+  get fieldMode() { return !this.target && 'mutants' in this.difficulty; }
+  get order():readonly Slot[] { return this.fieldMode ? fieldOrder : slots; }
+  get milestones() { return this.fieldMode ? fieldUpgrades : upgrades; }
+  unlocked(slot:Slot) { return this.best >= (this.fieldMode ? fieldUnlock(slot) : inventory[slot][2]); }
   available(slot: Slot, state = this.team[0]) {
-    return slot === 1 || (isSlot(slot) && this.best >= inventory[slot][2] &&
+    return slot === 1 || (isSlot(slot) && this.unlocked(slot) &&
       (state.stock[slot] > 0 || (slot === 9 && this.devices.some(d => d.slot === 9 && d.timer < 0 && d.owner === this.team.indexOf(state)))));
   }
   cycle(step: 1 | -1, state = this.team[0]): Slot {
-    let slot = state.weapon;
+    const order=this.order;
+    let index=order.indexOf(state.weapon);
     do {
-      slot = ((slot + step + slots.length - 1) % slots.length + 1) as Slot;
-    } while (!this.available(slot, state));
-    return slot;
+      index=(index+step+order.length)%order.length;
+    } while (!this.available(order[index],state));
+    return order[index];
   }
   readonly rate: number;
   readonly collisions: boolean;
@@ -474,6 +479,7 @@ export class Game {
   }
   private beginWave(wave: number) {
     this.wave = wave;
+    if (this.superMode && rewardWave(wave)) for (const state of this.team) state.lastAuto=undefined;
     this.voiced = false;
     // CUpgrades builds its spawn tables before State_InitWorld changes FPS.
     this.rules = waveRules(wave);
@@ -498,7 +504,7 @@ export class Game {
       this.enemies = this.enemies.filter((z) => z.corpseTicks >= 0);
     if (!this.remaining && !this.devilRemaining &&
         (!this.enemies.length || (this.superMode && this.waveKills===this.waveTotal))) {
-      if (!this.superMode) this.beginWave(this.wave+1);
+      if (!this.superMode || !rewardWave(this.wave)) this.beginWave(this.wave+1);
       else if (!this.result) this.levelUp();
       return;
     }
@@ -810,7 +816,7 @@ export class Game {
     let total = 0;
     const weights: [Slot, number][] = [];
     for (const slot of slots) {
-      if (slot === 1 || this.best < inventory[slot][2]) continue;
+      if (slot === 1 || !this.unlocked(slot)) continue;
       total += (1 - state.stock[slot] / capacity(slot, this.best)) * 0.75 + 0.25;
       weights.push([slot, total]);
     }
@@ -1598,7 +1604,7 @@ export class Game {
             state.charging = 0;
           }
         } else {
-          if ((fire || (input.held && automatic(slot,this.best))) && !state.cooldown)
+          if ((fire || (input.held && automatic(slot,this.best,this.fieldMode))) && !state.cooldown)
             this.fire(state, input.spread !== false);
         }
       }

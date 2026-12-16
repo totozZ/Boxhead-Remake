@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {Actor,Game, type Room} from '../src/remake/core';
-import {attributes,fresh,offer,value} from '../src/remake/growth';
+import {attributes,fresh,growthLevel,offer,value} from '../src/remake/growth';
 import {applySnapshot,snapshot} from '../src/remake/snapshot';
 import {inviteCode} from '../src/remake/invite';
 
@@ -98,13 +98,32 @@ it('applies damage and effective reach, carries fractional cooldown and predicts
   s.growth!.range++;
   s.growth!.damage++;
   g.step({...idle,fire:true,spread:false});
-  expect(z.hp).toBeCloseTo(100-26*.9);
+  expect(z.hp).toBeCloseTo(100-26*.86);
   const total=()=>Array.from({length:100},()=>s.reload(2)).reduce((a,b)=>a+b);
   expect(total()).toBeCloseTo(222,0);
   s.growth!.rate++;
-  expect(total()).toBeLessThan(210);
+  expect(total()).toBeCloseTo(213,0);
   const right={...idle,x:1};
   const preview=g.previewMovement(s,[right]);
   g.step(right);
   expect(g.player.x).toBeCloseTo(preview.actor.x);
+});
+
+it('offers on odd clears only and keeps the displayed level between rewards',()=>{
+  const g=new Game(map,12,0,{difficulty:6});
+  for(let wave=1;wave<=10;wave++){
+    expect(g.wave).toBe(wave);
+    expect(growthLevel(g.wave)).toBe(1+Math.floor(wave/2));
+    clear(g);
+    if(wave%2){
+      expect(growthLevel(g.wave,true)).toBe(2+Math.floor(wave/2));
+      expect(g.choose(0,wave,0)).toBe(true);
+      g.step(idle);
+    } else expect(g.choose(0,wave,0)).toBe(false);
+    expect(g.draft).toBeNull();
+    expect(g.wave).toBe(wave+1);
+    expect(Object.values(g.team[0].growth!).reduce((a,b)=>a+b)).toBe(Math.ceil(wave/2));
+  }
+  const g8={...fresh(),damage:8,rate:8};
+  expect(value(g8,'damage')*value(g8,'rate')).toBe(12656);
 });

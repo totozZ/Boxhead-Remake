@@ -271,3 +271,25 @@ it('cannot box in a nearby teammate whose collision area overlaps a placement', 
   expect(g.walls.size).toBe(0);
   expect(g.team[0].stock[6]).toBe(20);
 });
+
+it.each([4,5,6])('maps mutation hotkeys, milestones and both cycle directions for mode %i', difficulty=>{
+  const g=new Game(room,12,0,{difficulty});
+  const order=[1,6,2,4,3,5,7,8,9,10] as const;
+  expect(g.order).toEqual(order);
+  expect(new Set(g.milestones.map(([n])=>n)).size).toBe(58);
+  for(const [i,slot] of order.entries()){
+    if (!i) continue;
+    const level=[1,5,10,15,20,30,40,50,55,70][i];
+    g.best=level-1;
+    expect(g.available(slot)).toBe(false);
+    g.best=level;
+    expect(g.available(slot)).toBe(true);
+    expect(g.cycle(-1)).toBe(slot);
+    expect(g.milestones.find(([n])=>n===level)?.[1]).toContain('['+((i+1)%10)+']');
+  }
+  g.weapon=6;
+  expect(g.cycle(1)).toBe(2);
+  g.ammo=0;
+  expect(g.cycle(1)).toBe(4);
+  expect(new Game(arena,12,0,{difficulty,duel:5}).order).toEqual(slots);
+});

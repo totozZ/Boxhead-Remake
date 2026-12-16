@@ -1,4 +1,4 @@
-#growth-hint {font:bold 13px sans-serif; text-align:center; color:#ffce67}
+#field-order, #growth-hint {font:bold 13px sans-serif; text-align:center; color:#ffce67}
 #draft:not([hidden]) {position:fixed; inset:0; z-index:30; background:#100e10bc; display:grid;
   place-content:safe center; overflow:auto; color:white; text-align:center; touch-action:manipulation}
 #draft article {width:min(94vw,610px); box-sizing:border-box; padding:12px; background:#161515f5;

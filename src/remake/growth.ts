@@ -7,7 +7,7 @@ export const names:Record<Attribute,string> = {
 };
 // Health uses points. All other columns use percentage points of the current slot.
 const tuning:Record<Attribute,[number,number,number]> = {
-  damage:[80,10,5], rate:[90,7,3], health:[170,20,10], range:[85,9,4], move:[90,4,2],
+  damage:[80,6,3], rate:[90,4,2], health:[170,20,10], range:[85,9,4], move:[90,4,2],
 };
 export const fresh = ():Growth => ({damage:0,rate:0,health:0,range:0,move:0});
 export function value(g:Growth|undefined,key:Attribute,extra=0) {
@@ -15,6 +15,9 @@ export function value(g:Growth|undefined,key:Attribute,extra=0) {
   const [base,early,late]=tuning[key], n=Math.min(8,g[key]+extra);
   return base+Math.min(n,3)*early+Math.max(n-3,0)*late;
 }
+// Reward the first clear, then alternate combat-only and reward waves.
+export const rewardWave=(wave:number)=>wave%2===1;
+export const growthLevel=(wave:number,drafting=false)=>1+Math.floor(wave/2)+(drafting?1:0);
 export function offer(g:Growth,random:()=>number) {
   const pool=attributes.filter(k=>g[k]<8);
   const cards:Attribute[]=[];

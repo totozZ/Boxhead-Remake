@@ -1,5 +1,6 @@
 import {command} from './growth-bot.mjs';
 // Fixed scenarios, one wave per run. Bots see full world state and aim in eight directions.
+import {growthLevel, rewardWave} from '../src/remake/growth.ts';
 import {Game} from '../src/remake/core.ts';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
@@ -13,14 +14,14 @@ for (const wave of [1,5,10,20]) for (const count of [1,2,3,4]) {
     g.beginWave(wave);
     g.setMultiplier(wave===1?1:wave*2);
     for(const s of g.team) {
-      for(let i=0;i<wave-1;i++) {
+      for(let i=0;i<growthLevel(wave)-1;i++) {
         const key=[...build.slice(i%build.length),...build,...Object.keys(s.growth)].find(k=>s.growth[k]<8);
         s.growth[key]++;
       }
       s.actor.hp=s.maxHealth;
     }
     let lost=0,downs=0;
-    for(let i=0;i<4000 && !g.draft && !g.result;i++){
+    for(let i=0;i<4000 && g.wave===wave && !g.draft && !g.result;i++){
       const hp=g.team.map(s=>s.actor.hp);
       g.step(...g.team.map(s=>command(g,s)));
       g.team.forEach((s,j)=>{
@@ -28,8 +29,9 @@ for (const wave of [1,5,10,20]) for (const count of [1,2,3,4]) {
         if (hp[j] && !s.actor.hp) downs++;
       });
     }
-    assert(g.draft || g.result || g.ticks===4000);
-    results.push([g.draft?'clear':g.kills+'/'+g.waveTotal,Math.round(g.ticks/25),Math.round(lost/count),downs].join(':'));
+    const cleared=rewardWave(wave)?!!g.draft:g.wave===wave+1;
+    assert(cleared || g.result || g.ticks===4000);
+    results.push([cleared?'clear':g.kills+'/'+g.waveTotal,Math.round(g.ticks/25),Math.round(lost/count),downs].join(':'));
   }
   console.log(wave,count,results.join(' '));
 }

@@ -28,11 +28,12 @@ W-004 已收到第二轮用户反馈，待异地复测。远端最近匿名核�
 | W-013 | P0 | feature | Done | Passed | W-012 | [异变后续波次与外观](docs/work/W-013.md) | TR-20261216-006 | — |
 | W-014 | P0 | feature | Done | Passed | W-013 | [超级异变](docs/work/W-014.md) | TR-20261216-011 | — |
 | W-015 | P0 | feature | Done | Passed | W-013 | [围城者双技能与抓投备案](docs/work/W-015.md) | TR-20261216-009 | — |
+| W-016 | P0 | feature | Done | Passed | W-014 | [解锁顺序与成长节奏](docs/work/W-016.md) | TR-20261216-013 | — |
 <!-- project-plan-orchestrator:work-items:end -->
 
 ## Next action
 
-W-004 待授权后用同版本网页复测异变四人房，关注第 10 波鼓舞者紫圈交叠、加速压力和外观辨识度。W-015、W-014 本地通过。复测单人第 2 波和多人第 5 波、狭道反应时间与触屏选卡。
+W-004 待授权后用同版本网页复测异变四人房，关注第 10 波鼓舞者紫圈交叠、加速压力和外观辨识度。W-015、W-014 本地通过。按 W-016 复测早期放墙、单人第 2 波和多人第 5 波、隔波选卡和后期输出。
 
 ## Record index
 

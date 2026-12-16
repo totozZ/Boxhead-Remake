@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { draftPanel } from './draft';
-import { names } from './growth';
+import { growthLevel, names } from './growth';
 import { connectRoom, roomURL } from './online';
 import { bindFeedback } from './feedback';
 import { MovementPreview, MotionStats, SceneMotion } from './prediction';
@@ -11,7 +11,7 @@ import { applySnapshot } from './snapshot';
 import { bindTouch } from './browser-touch';
 import { bindControls, keyName } from './controls';
 import { bindAudio, SoundMixer } from './audio';
-import { Game, readAmmo, upgrades, difficulties, type PlayerState, type Slot, type GameOptions } from './core';
+import { Game, readAmmo, difficulties, type PlayerState, type Slot, type GameOptions } from './core';
 import { browserSurface, characters, load, Renderer } from './render';
 
 const panel = document.querySelector<HTMLElement>('#panel')!;
@@ -282,7 +282,9 @@ async function boot() {
   function updateLinks() {
     setPortrait(partnerCard,skin2.selectedIndex);
     document.querySelector<HTMLElement>('#growth-hint')!.hidden=mode.value==='duel' || difficulty.value!=='6';
-    document.querySelector<HTMLElement>('#mutants')!.hidden = mode.value === 'duel' || !('mutants' in difficulties[difficulty.selectedIndex]);
+    const classic=mode.value==='duel' || !('mutants' in difficulties[difficulty.selectedIndex]);
+    document.querySelector<HTMLElement>('#mutants')!.hidden=classic;
+    document.querySelector<HTMLElement>('#field-order')!.hidden=classic;
     if (!game.ticks && !replay && !online) button.textContent = mode.value === 'coop' ? '开始本地合作' : '开始游戏';
     network.hidden = online || mode.value !== 'coop' || (!!game.ticks && !game.result);
     document.querySelector<HTMLAnchorElement>('#host')!.href = roomURL(String(number).padStart(2, '0') + difficulty.value) + '&capacity=' + capacity.value;
@@ -534,7 +536,7 @@ async function boot() {
     }
     keys.add(k);
     pressed.add(k);
-    if (/^Digit[0-9]$/.test(k)) weapon = (Number(k[5]) || 10) as Slot;
+    if (/^Digit[0-9]$/.test(k)) weapon = game.order[(Number(k[5]) || 10)-1];
     if (k === p1.next_weapon) weapon = game.cycle(1, game.team[net?.index ?? 0]);
     if (k === p1.prev_weapon) weapon = game.cycle(-1, game.team[net?.index ?? 0]);
     if (k === p2.next_weapon || k === p2.prev_weapon) {
@@ -584,8 +586,9 @@ async function boot() {
         : 'PISTOL ' +
           (game.best >= 3 ? 'AUTO ' : '') +
           '∞' +
-          (game.best >= 5 ? '   [2] UZI' : '') +
-          (game.best >= 10 ? '   [3] SG' : '');
+          (game.fieldMode
+            ? (game.unlocked(6)?'   [2] WALL':'')+(game.unlocked(2)?'   [3] UZI':'')
+            : (game.best >= 5 ? '   [2] UZI' : '')+(game.best >= 10 ? '   [3] SG' : ''));
     if (game.target) {
       document.querySelector('header b')!.textContent = number + ' / ' + name.toUpperCase() + ' · 本地对战';
       score.textContent = '先得 ' + game.target + ' 分';
@@ -597,7 +600,7 @@ async function boot() {
     score.textContent = String(game.score).padStart(12, '0');
     multiple.textContent = '×' + game.multiplier;
     timer.style.transform = 'scaleX(' + game.comboRatio + ')';
-    const upgrade = upgrades.find(([level]) => game.best < level);
+    const upgrade = game.milestones.find(([level]) => game.best < level);
     next.textContent = upgrade ? '×' + upgrade[0] + ' ' + upgrade[1] : '最高 ×' + game.best;
     kills.textContent = game.waveKills + ' / ' + game.waveTotal;
     status.textContent =
@@ -608,7 +611,7 @@ async function boot() {
       '  ·  ' +
       (game.ticks / game.rate).toFixed(1) +
       ' s' +
-      (game.superMode ? ' · LV '+(game.wave+(game.draft?1:0)) : '') +
+      (game.superMode ? ' · LV '+growthLevel(game.wave,!!game.draft) : '') +
       (game.superMode ? game.team.map((s,i)=>s.lastAuto && !s.departed && (viewer===undefined || viewer===i)
         ? ' · P'+(i+1)+' 自动选择 '+names[s.lastAuto] : '').join('') : '') +
       (game.pickupMessage ? '  ·  ' + game.pickupMessage : '');

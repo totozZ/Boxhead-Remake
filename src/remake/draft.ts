@@ -1,6 +1,6 @@
 import './draft.css';
 import type {Game, PlayerState, Slot} from './core';
-import {names, value, type Attribute} from './growth';
+import {growthLevel, names, value, type Attribute} from './growth';
 import {interval, reach, strength, inventory} from './progression';
 
 function display(state:PlayerState, slot:Slot, {best,rate}:Game, key:Attribute, extra:number) {
@@ -34,7 +34,7 @@ export function draftPanel(pick:(index:number,card:number)=>void,pause:()=>void)
     const signature=[game.wave,...d.picks,...game.team.map(s=>s.departed)].join('/');
     if (signature===last) return;
     last=signature;
-    root.querySelector('b')!.textContent=String(game.wave+1);
+    root.querySelector('b')!.textContent=String(growthLevel(game.wave,true));
     const ready=game.team.filter((s,i)=>!s.departed && d.picks[i]).length;
     const total=game.team.filter(s=>!s.departed).length;
     game.team.forEach((s,i)=>{

@@ -416,4 +416,28 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: 173 项单测，18 图、六类怪、三端资源、WSS、三引擎四席和模拟弱网通过。生产构建四人超级异变开局和暂停，专用测试四席脚本首波清场、点击和键盘、P4 刷新离席、超时、三席第二波与注入团灭重赛通过。本地双倍速单人1008帧和双人1122帧清场，选卡后无移动开火残留。64个定波场景及48局有限帧数模拟，Boxy单人仍止于第二波。
 - Links: W-014
 
+## TR-20261216-012
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T21:04:40+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: e73594fee324b38ed09b9aee679110e1d7567383 (dirty working tree)
+- Work: W-016
+- Procedure: npm test 初测
+- Result: Failed
+- Evidence: 170/173。初稿同时降低生命增量，两项生命断言失败，伤害断言仍为旧值。保留原生命、移速、射程单次收益，更新输出预期。
+- Links: W-016
+
+## TR-20261216-013
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T21:06:13+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: e73594fee324b38ed09b9aee679110e1d7567383 (dirty working tree)
+- Work: W-016
+- Procedure: npm test，build:remake，build:wechat，test:bundles，replay，tests/slots.py、field-order.py、growth.py，node --experimental-transform-types tests/growth-bench.mjs
+- Result: Passed
+- Evidence: 177项单测，含十波5次选卡、三种异变入口顺序、58节点。18图回放、三端构建资源检查、Chromium数字键与触控放墙、经典十槽通过。脚本单人1238帧、双人1777帧清首波。四席脚本选卡、暂停、重连、离席、超时、注入团灭重赛通过。64个定波及48局连续模拟。
+- Links: W-016
+
 <!-- project-plan-orchestrator:tests:end -->

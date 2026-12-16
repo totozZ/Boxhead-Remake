@@ -1,5 +1,5 @@
 import { drawSiege, warning } from './siege-art.ts';
-import { upgrades, rallyRadius, Actor, type Game, type Room, type Pair } from './core.ts';
+import { rallyRadius, Actor, type Game, type Room, type Pair } from './core.ts';
 import { baseCharacters, characters, type Character } from './characters.ts';
 export { characters };
 
@@ -217,7 +217,7 @@ export class ScoreEffects {
       f.dy *= 1.05;
     }
     if (this.flights.length) this.flights = this.flights.filter((f) => f.y > 0);
-    for (const [level, text] of upgrades) {
+    for (const [level, text] of game.milestones) {
       if (this.best >= level || game.best < level) continue;
       for (const m of this.messages) m.move += 19;
       this.messages.push({ text, age: 0, y: height, move: 100 });
