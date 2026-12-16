@@ -6,7 +6,7 @@
 
 ## Blockers
 
-W-004 已收到第二轮用户反馈，待异地复测。无凭证推送被拒，远端 eab7a31。未授权使用账号凭证。
+W-004 已收到第二轮用户反馈，待异地复测。已核对远端游戏版本 8dbce4a。未授权使用账号凭证。
 
 ## Work queue
 
@@ -26,11 +26,13 @@ W-004 已收到第二轮用户反馈，待异地复测。无凭证推送被拒�
 | W-011 | P0 | maintenance | Done | Passed | W-010 | [UZI 连发听感](docs/work/W-011.md) | TR-20261215-021, TR-20261216-002, TR-20261216-003 | — |
 | W-012 | P0 | feature | Done | Passed | W-011 | [异变与换皮](docs/work/W-012.md) | TR-20261216-005 | — |
 | W-013 | P0 | feature | Done | Passed | W-012 | [异变后续波次与外观](docs/work/W-013.md) | TR-20261216-006 | — |
+| W-014 | P0 | feature | Backlog | NotRun | W-013 | [超级异变](docs/work/W-014.md) | — | — |
+| W-015 | P0 | feature | Backlog | NotRun | W-013 | [高压精英](docs/work/W-015.md) | — | — |
 <!-- project-plan-orchestrator:work-items:end -->
 
 ## Next action
 
-W-004 待授权后用同版本网页复测异变四人房，关注第 10 波鼓舞者紫圈交叠、加速压力和外观辨识度。待获凭证使用授权再同步 codex/remake。
+W-004 待授权后用同版本网页复测异变四人房，关注第 10 波鼓舞者紫圈交叠、加速压力和外观辨识度。W-014 和 W-015 仅记录想法，暂不进入开发。
 
 ## Record index
 
