@@ -1,4 +1,6 @@
 /// <reference types="vite/client" />
+import { draftPanel } from './draft';
+import { names } from './growth';
 import { connectRoom, roomURL } from './online';
 import { bindFeedback } from './feedback';
 import { MovementPreview, MotionStats, SceneMotion } from './prediction';
@@ -279,6 +281,7 @@ async function boot() {
   partnerChoice.prepend(partnerCard);
   function updateLinks() {
     setPortrait(partnerCard,skin2.selectedIndex);
+    document.querySelector<HTMLElement>('#growth-hint')!.hidden=mode.value==='duel' || difficulty.value!=='6';
     document.querySelector<HTMLElement>('#mutants')!.hidden = mode.value === 'duel' || !('mutants' in difficulties[difficulty.selectedIndex]);
     if (!game.ticks && !replay && !online) button.textContent = mode.value === 'coop' ? '开始本地合作' : '开始游戏';
     network.hidden = online || mode.value !== 'coop' || (!!game.ticks && !game.result);
@@ -387,6 +390,17 @@ async function boot() {
     pressed.clear();
     fire = false;
     weapon = weapon2 = undefined;
+  }
+  function pick(index:number,card:number) {
+    if (!running || !game.draft) return;
+    if (net) net.pickCard(game.wave,card);
+    else game.choose(index,game.wave,card);
+  }
+  const showDraft=draftPanel(pick,pauseGame);
+  function transition() {
+    clear();
+    net?.resetInput();
+    elapsed=0;
   }
   function pauseGame() {
     if (net) {
@@ -512,6 +526,12 @@ async function boot() {
       if (k === 'Enter' || k === 'KeyP' || k === 'Space') start();
       return;
     }
+    if (game.draft) {
+      e.preventDefault();
+      if (/^Digit[123]$/.test(k)) pick(net?.index??0,Number(k[5])-1);
+      if (!net && game.partner && ['KeyA','KeyS','KeyD'].includes(k)) pick(1,['KeyA','KeyS','KeyD'].indexOf(k));
+      return;
+    }
     keys.add(k);
     pressed.add(k);
     if (/^Digit[0-9]$/.test(k)) weapon = (Number(k[5]) || 10) as Slot;
@@ -549,13 +569,13 @@ async function boot() {
       ' ×' + game.rate / 25 + (game.devilsEnabled ? ' · 恶魔开启' : ' · 恶魔关闭');
     const viewer = renderer.viewer;
     const mine = game.team[viewer ?? 0] ?? game.team[0];
-    hp.style.width = mine.actor.hp / 2 + '%';
+    hp.style.width = mine.actor.hp * 100 / mine.maxHealth + '%';
     secondHud.hidden = viewer !== undefined || !game.partner;
     document.body.classList.toggle('duel', !!game.target);
     document.body.classList.toggle('swapped', renderer.swapped);
     document.body.classList.toggle('coop', !!game.partner);
     if (game.partner) {
-      secondHud.querySelector('span')!.style.width = game.partner.actor.hp / 2 + '%';
+      secondHud.querySelector('span')!.style.width = game.partner.actor.hp * 100 / game.partner.maxHealth + '%';
       document.querySelector('#gun2')!.textContent = 'P2 ' + readout(game.partner);
     }
     document.querySelector('#gun')!.textContent = viewer !== undefined ? 'P' + (viewer+1) + ' ' + readout(mine) : game.partner ? 'P1 ' + readout(game.team[0]) :
@@ -588,6 +608,9 @@ async function boot() {
       '  ·  ' +
       (game.ticks / game.rate).toFixed(1) +
       ' s' +
+      (game.superMode ? ' · LV '+(game.wave+(game.draft?1:0)) : '') +
+      (game.superMode ? game.team.map((s,i)=>s.lastAuto && !s.departed && (viewer===undefined || viewer===i)
+        ? ' · P'+(i+1)+' 自动选择 '+names[s.lastAuto] : '').join('') : '') +
       (game.pickupMessage ? '  ·  ' + game.pickupMessage : '');
   }
   let ending = 0;
@@ -596,7 +619,14 @@ async function boot() {
       if (game.ticks === 0) ending = 0;
       elapsed += Math.max(0, Math.min(200, now - previous));
       previous = now;
-      if (elapsed >= 1000 / game.rate) {
+      if (game.draft) {
+        if (net) elapsed=0;
+        while (elapsed>=40 && game.draft) {
+          elapsed-=40;
+          game.step({x:0,y:0,fire:false});
+          if (!game.draft) { transition(); drawScene(); }
+        }
+      } else if (elapsed >= 1000 / game.rate) {
         while (elapsed >= 1000 / game.rate) {
           elapsed -= 1000 / game.rate;
           const coop = !!game.partner && !net;
@@ -631,6 +661,7 @@ async function boot() {
             spread: spread.checked,
           } : undefined));
           if (!net) renderer.stamp(game);
+          if (game.draft) transition();
           weapon = weapon2 = undefined;
           pressed.clear();
           if (!net && game.result) ending++;
@@ -650,6 +681,7 @@ async function boot() {
         needsDraw = false;
       }
     }
+    showDraft(game,running,net?.index);
     requestAnimationFrame(frame);
   }
   if (!online && import.meta.env.DEV && number === 12) {
@@ -749,7 +781,9 @@ async function boot() {
         previous = performance.now();
       },
       state(state) {
+        const changed=!!game.draft!==!!state.draft;
         applySnapshot(game, state);
+        if (changed) transition();
         const viewer = renderer.viewer;
         if (running && viewer !== undefined && game.team[viewer]) {
           const now = performance.now();

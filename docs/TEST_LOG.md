@@ -392,4 +392,28 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: 168单测、18图回放与六类敌人1100帧通过。单人双人第18图截图，四席第1图121帧暂停、P4刷新续局、两招判伤帧同步、团灭重赛、十槽和六尺寸触控通过。
 - Links: W-015
 
+## TR-20261216-010
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T20:42:00+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 1743f5a847fe5d8b6c2d811dd1ed29ecd0960fff (dirty working tree)
+- Work: W-014
+- Procedure: tests/growth.py 首轮增加自然团灭重赛检查
+- Result: Failed
+- Evidence: 通过选四席、P4回房再离席与超时三人续局，但静止75秒未等到再来一局。专用测试房改在第二波四只敌人后注入团灭。
+- Links: W-014
+
+## TR-20261216-011
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T20:45:13+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 1743f5a847fe5d8b6c2d811dd1ed29ecd0960fff (dirty working tree)
+- Work: W-014
+- Procedure: npm test 与 build:remake、build:wechat、test:bundles、replay，node --experimental-transform-types tests/growth-bench.mjs 及 mutant-waves.mjs，standalone.mjs、standalone.py、menu、slots、latency、browsers、growth-live、mutants、growth.py。测试服构建步骤见 W-014
+- Result: Passed
+- Evidence: 173 项单测，18 图、六类怪、三端资源、WSS、三引擎四席和模拟弱网通过。生产构建四人超级异变开局和暂停，专用测试四席脚本首波清场、点击和键盘、P4 刷新离席、超时、三席第二波与注入团灭重赛通过。本地双倍速单人1008帧和双人1122帧清场，选卡后无移动开火残留。64个定波场景及48局有限帧数模拟，Boxy单人仍止于第二波。
+- Links: W-014
+
 <!-- project-plan-orchestrator:tests:end -->

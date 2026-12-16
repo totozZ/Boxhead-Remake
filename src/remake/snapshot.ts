@@ -5,7 +5,7 @@ export function snapshot(g: Game) {
   const { ticks, score, best, multiplier, comboRatio, kills, wave, waveKills, waveTotal,
     pickupMessage, team, pickups, sounds, awards, splats, rubble, blasts, fireballs, devices, flights, smoke } = g;
   return {
-    siege: g.siege, ticks, score, best, multiplier, comboRatio, kills, wave, waveKills, waveTotal,
+    draft: g.draft, siege: g.siege, ticks, score, best, multiplier, comboRatio, kills, wave, waveKills, waveTotal,
     pickupMessage, team, pickups, sounds, awards, splats, rubble, blasts, fireballs, devices, flights, smoke,
     barrels: [...g.barrels], walls: [...g.walls],
     enemies: g.enemies.map(a => [a.kind, a.x, a.y, a.hp, a.dir, a.action, a.frame, a.corpseTicks] as const),

@@ -22,6 +22,10 @@ with sync_playwright() as pw:
     page.mouse.click(box["x"] + box["width"] * .95, box["y"] + 12)
     expect(page.locator("details p").first).to_be_hidden()
     page.set_viewport_size({"width": 800, "height": 600})
+    page.locator('#super-link').click()
+    expect(page.locator('#difficulty')).to_have_value('6')
+    expect(page.locator('#growth-hint')).to_be_visible()
+    page.locator('#back').click()
     for mode in ["solo", "coop", "duel"]:
         page.locator(f'#modes a[href="?mode={mode}"]').click()
         expect(page.locator("#mode")).to_have_value(mode)

@@ -455,7 +455,8 @@
       }
     }
     #online-link { position: absolute; bottom: 4%; left: 4%; color: #7e1813; font: bold 2.7cqw Arial; }
-    #home:has(details[open]) #online-link { display: none; }
+    #super-link {position:absolute; bottom:4%; left:39%; font:bold 2.7cqw Arial; color:#861f12}
+    #home:has(details[open]) :is(#online-link,#super-link) { display: none; }
   </style>
   <div id="home" hidden aria-label="主菜单">
     <img class="backdrop" data-symbol="198" alt="" />
@@ -472,6 +473,7 @@
       </details>
     </div>
     <a id="online-link" href="?mode=coop#network">2–4 人联机 · ONLINE</a>
+    <a id="super-link" href="?mode=solo&difficulty=6">超级异变</a>
     <small>A SEAN COOPER GAME</small>
     <div class="missing" hidden>菜单素材缺失，请先运行 npm run extract</div>
   </div>
@@ -495,6 +497,7 @@
         <strong>LOADING</strong>
         <div id="summary"></div>
         <div id="mutants" hidden>粉环提示突进，铁壳变绿后加速<br>第 2 波起，紫色鼓舞者会加速附近的普通僵尸<br>第 5 波起，离开围城者的红圈和落石柱</div>
+        <div id="growth-hint" hidden>超级异变 · 弱起步，清场后限时 10 秒三选一</div>
         <div id="roster" hidden><label>我的角色<select id="my-character"></select></label><b id="teammate"></b></div>
         <div id="network" hidden>
           <select id="capacity" aria-label="房间人数上限（含房主）">
@@ -561,5 +564,13 @@
       <input type="button" id="done-keys" value="完成" />
     </dialog>
   </main>
+  <div id="draft" hidden>
+    <article>
+      <h2>升级 · LV <b></b>　<time></time></h2>
+      <progress max="250"></progress>
+      <div id="offers"></div>
+      <input id="hold" type="button" value="暂停 · P">
+    </article>
+  </div>
   <script type="module" src="./main.ts"></script>
 </html>

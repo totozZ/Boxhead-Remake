@@ -17,3 +17,5 @@ W-013 新增房号第三位 5，表示异变第 10 波起步，4 仍从第 1 波
 临时公网模式仅接受本机监听地址及本次隧道域名。房主在本机走 HTTP 和 WS，朋友经 HTTPS 和 WSS，双方各自同源并独立换取 Cookie。外部入口 Cookie 带 Secure。隧道返回域名后服务端更新 HTML 及 gzip 版本的 invite-origin，供复制和分享使用。
 
 W-015 的 kind=siege 使用敌人原有数组。快照 siege 为 null 或包含 kind、points、radius、duration、age 的对象。角色位置保留起跳点至落地，绘制按 age 插值。服务端按脚点判伤，死亡取消。
+
+W-014 房号第三位 6 表示超级异变，仅支持声明 growth=true 的网页。普通异变和经典房号不变。快照 draft 为 null 或 {left, offers, picks}，每席 team 带 growth 和可选 lastAuto。left 从 250 按服务端每秒 25 步递减。选择期 frame 继续推进，战斗 ticks 冻结，暂停双方均冻结。选择消息 {type:'choose',epoch,wave,card} 由连接确定本人，card 是零起始候选索引。仅接收当前阶段未选择席位的有效卡。进入和退出时清空输入，恢复战斗后拒绝引用此前帧的命令。沿用冻结快照和断线保留，永久离席下一波重算人数。

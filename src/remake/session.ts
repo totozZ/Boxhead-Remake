@@ -101,7 +101,7 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
     retired = false;
     lastMessage = Date.now();
     socket.onopen = () => {
-      if (!stopped && current === socket) send({ type: 'join', code, key, maxPlayers: hooks.maxPlayers, capacity: code.length === 3 ? hooks.capacity : undefined, encoding: 'deflate1', compressLobby: true,
+      if (!stopped && current === socket) send({ type: 'join', code, key, growth: code[2]==='6' && hooks.maxPlayers===4 || undefined, maxPlayers: hooks.maxPlayers, capacity: code.length === 3 ? hooks.capacity : undefined, encoding: 'deflate1', compressLobby: true,
         character: key ? undefined : hooks.preferred });
     };
     socket.onmessage = e => {
@@ -308,6 +308,10 @@ export function session(code: string, createSocket: () => RoomSocket, hooks: Roo
       previous = pending = undefined;
       send({ type: 'pause' });
     },
+    pickCard(wave:number,card:number) {
+      if (active && !pausing) send({type:'choose',epoch,wave,card});
+    },
+    resetInput() { previous=pending=undefined; },
     input,
   };
 }

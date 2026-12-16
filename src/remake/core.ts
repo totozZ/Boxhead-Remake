@@ -1,3 +1,4 @@
+import { fresh, offer, pressure, value, type Draft, type Growth, type Attribute } from './growth.ts';
 import { inside, leapPoint, rainPoints, siegeRules as siege, type Siege } from './siege.ts';
 import { applyMilestones, automatic, capacity, effectLevels, interval, inventory,
   isSlot, reach, slots, strength, widthLevel, type EffectSlot, type Slot } from './progression.ts';
@@ -42,6 +43,7 @@ export const difficulties = [
   ...classicDifficulties,
   { label: '异变', wave: 1, multiplier: 1, mutants: true },
   { label: '异变', wave: 10, multiplier: 10, mutants: true },
+  { label: '超级异变', wave: 1, multiplier: 1, mutants: true, growth: true },
 ] as const;
 export const rallyRadius = 4;
 export type GameOptions = {
@@ -168,6 +170,19 @@ type Flight = {
 };
 
 export class PlayerState {
+  growth?: Growth;
+  lastAuto?: Attribute;
+  get maxHealth() { return value(this.growth,'health'); }
+  get stride() { return .16*value(this.growth,'move')/100; }
+  // Carry fractional ticks across consecutive shots to avoid dead rate upgrades.
+  remainder = 0;
+  reload(base:number) {
+    if (!this.growth) return base;
+    const ticks=base*100/value(this.growth,'rate')+this.remainder;
+    const whole=Math.max(1,Math.round(ticks));
+    this.remainder=ticks-whole;
+    return whole;
+  }
   weapon: Slot = 1;
   stock = [0,...slots.map(slot => capacity(slot, 1))];
   get ammo() { return this.stock[2]; }
@@ -292,8 +307,8 @@ export class Game {
   devices: Device[] = [];
   flights: Flight[] = [];
   smoke: {x: number; y: number; dx: number; dy: number; life: number}[] = [];
-  private delayed: {x: number; y: number; damage: number; delay: number}[] = [];
-  private placedBarrels = new Set<number>();
+  private delayed: {x: number; y: number; damage: number; factor:number; delay: number}[] = [];
+  private placedBarrels = new Map<number,number>();
   private placement = new Map<Actor, number>();
   private flightSeed = 0;
   private blocked = new Set<number>();
@@ -317,7 +332,8 @@ export class Game {
     this.devilsEnabled = !this.target && options.devils !== false && !!room.devilSpawn?.length;
     this.difficulty = difficulties[options.difficulty ?? 0] ?? difficulties[0];
 
-    if (!this.target) this.beginWave(this.difficulty.wave);
+    this.growthSeed = spreadSeed ^ 0x1763b5;
+    this.threatSeed = seed ^ 0x786fa;
     this.siegeSeed = seed ^ 0x5e163;
     this.effectSeed = seed ^ 0x6a09e667;
     this.flightSeed = seed ^ 0x791c34;
@@ -347,6 +363,11 @@ export class Game {
       if (!spawn) throw Error('Missing valid team spawn');
       this.team.push(new PlayerState(new Actor(...spawn, 'player')));
     }
+    if (this.superMode) for (const state of this.team) {
+      state.growth=fresh();
+      state.actor.hp=state.maxHealth;
+    }
+    if (!this.target) this.beginWave(this.difficulty.wave);
     this.setMultiplier(this.target ? 200 : this.difficulty.multiplier);
     // Actor reservations are
     // checked separately in pursue(), so they never invalidate these edges.
@@ -410,11 +431,60 @@ export class Game {
       this.team[0].deaths >= this.target ? 'P2 WINS' : '';
     return this.team.every(({ actor }) => actor.hp <= 0) ? 'GAME OVER' : '';
   }
+  get superMode() { return !this.target && 'growth' in this.difficulty; }
+  draft:Draft|null=null;
+  private growthSeed:number;
+  private threatSeed:number;
+  private pressure=pressure(1,1);
+  private randomCard() {
+    this.growthSeed=(Math.imul(this.growthSeed,1664525)+1013904223)>>>0;
+    return this.growthSeed/4294967296;
+  }
+  private levelUp() {
+    const offers=this.team.map(s=>{
+      s.charging=0;
+      s.shot=undefined;
+      s.lastAuto=undefined;
+      if (s.departed) return [];
+      const cards=offer(s.growth!,()=>this.randomCard());
+      if (!cards.length && s.actor.hp>0) s.actor.hp=s.maxHealth;
+      return cards;
+    });
+    this.draft={left:250,offers,picks:offers.map(()=>null)};
+  }
+  choose(index:number,wave:number,card:number,auto=false) {
+    const d=this.draft, s=this.team[index];
+    if (!d || wave!==this.wave || !s?.growth || s.departed || d.picks[index] ||
+        !Number.isInteger(card) || card<0 || card>=d.offers[index].length) return false;
+    const key=d.offers[index][card], hp=s.maxHealth;
+    s.growth[key]++;
+    d.picks[index]=key;
+    if (auto) s.lastAuto=key;
+    if (s.actor.hp>0) s.actor.hp+=s.maxHealth-hp;
+    return true;
+  }
+  private advanceDraft(d:Draft) {
+    if (--d.left<=0) d.offers.forEach((cards,i)=>{
+      if (!d.picks[i] && cards.length) this.choose(i,this.wave,Math.floor(this.randomCard()*cards.length),true);
+    });
+    if (this.team.every((s,i)=>s.departed || d.picks[i] || !d.offers[i].length)) {
+      this.draft=null;
+      this.beginWave(this.wave+1);
+    }
+  }
   private beginWave(wave: number) {
     this.wave = wave;
     this.voiced = false;
     // CUpgrades builds its spawn tables before State_InitWorld changes FPS.
     this.rules = waveRules(wave);
+    if (this.superMode) {
+      const count=this.team.filter(s=>!s.departed).length;
+      const scale=this.pressure=pressure(wave,count);
+      this.rules.total=Math.round(this.rules.total*scale.quantity);
+      this.rules.limit=Math.min(this.rules.total,60+5*(count-1));
+      this.rules.spawnDelay=Math.max(1,Math.round(Math.max(10,this.rules.spawnDelay)*scale.cadence));
+      this.rules.speed*=scale.haste;
+    }
     this.devils = devilRules(this.devilsEnabled ? wave : 1);
     this.devilTimer = this.devils.spawnDelay;
     this.devilRemaining = this.devils.total;
@@ -426,8 +496,10 @@ export class Game {
     // Keep corpses until the death animation and fade have completed.
     if (this.enemies.some((z) => z.corpseTicks < 0))
       this.enemies = this.enemies.filter((z) => z.corpseTicks >= 0);
-    if (!this.remaining && !this.devilRemaining && !this.enemies.length) {
-      this.beginWave(this.wave + 1);
+    if (!this.remaining && !this.devilRemaining &&
+        (!this.enemies.length || (this.superMode && this.waveKills===this.waveTotal))) {
+      if (!this.superMode) this.beginWave(this.wave+1);
+      else if (!this.result) this.levelUp();
       return;
     }
     const activeDevils = this.enemies.filter(
@@ -481,7 +553,7 @@ export class Game {
     for (const {x,y} of steps) {
       const oldX = p.x, oldY = p.y;
       if (x || y) p.dir = direction(x,y);
-      this.move(x * 0.16, y * 0.16, p, false, source);
+      this.move(x * state.stride, y * state.stride, p, false, source);
       const action = oldX === p.x && oldY === p.y ? 'Stand' : 'Walk';
       const period = this.room.origins?.[state.weapon + '/' + action]?.[p.dir]?.length || (action === 'Stand' ? 1 : 8);
       p.frame = action === p.action ? (p.frame + .32) % period : 0;
@@ -668,14 +740,25 @@ export class Game {
       const index = this.rules.total - this.remaining;
       const slot = index % 5;
       const mutant = 'mutants' in this.difficulty;
-      const elite = mutant && this.wave >= 5 && index === 3;
+      const elite = mutant && this.wave >= 5 && index === (this.superMode?9:3);
       const kind = devil ? 'devil' : elite ? 'siege' : mutant && slot === 0 ? 'runner'
         : mutant && slot === 2 ? 'shell'
         : mutant && this.wave >= 2 && index % 15 === 4 ? 'herald' : 'zombie';
-      const enemy = new Actor(x + 0.5, y + 0.5, kind);
+      let variant:Actor['kind']=kind;
+      if (this.superMode && kind==='zombie') {
+        this.threatSeed=(Math.imul(this.threatSeed,1664525)+1013904223)>>>0;
+        if (this.threatSeed/4294967296<this.pressure.elite)
+          variant=index%2?'runner':'shell';
+      }
+      const enemy = new Actor(x + 0.5, y + 0.5, variant);
       if (kind === 'siege') {
         enemy.hp += Math.min(600,(this.wave-5)*30) + 180*(this.team.filter(s=>!s.departed).length-1);
         this.nextLeap = true;
+      }
+      if (this.superMode) {
+        const scale=this.pressure.durability;
+        const factor=kind==='siege' ? .8+(scale-1)*.5 : scale;
+        enemy.hp=Math.round(enemy.hp*factor*(kind==='devil' ? this.pressure.devil : 1));
       }
       this.enemies.push(enemy);
       if (devil) {
@@ -732,14 +815,14 @@ export class Game {
       weights.push([slot, total]);
     }
     this.rewardSeed = (Math.imul(1664525, this.rewardSeed) + 1013904223) >>> 0;
-    const roll = (this.rewardSeed / 2 ** 32) * (total + (1 - state.actor.hp / 200) * total);
+    const roll = (this.rewardSeed / 2 ** 32) * (total + (1 - state.actor.hp / state.maxHealth) * total);
     const slot = weights.find(([,end]) => roll < end)?.[0];
     if (slot) {
       state.stock[slot] = capacity(slot, this.best);
       if (state.weapon === slot) state.cooldown = 0;
       this.pickupMessage = inventory[slot][1] + '弹药已补满';
     } else if (total > 0) {
-      state.actor.hp = 200;
+      state.actor.hp = state.maxHealth;
       this.pickupMessage = '生命已补满';
     } else {
       this.pickupMessage = '尚无可补给的武器';
@@ -794,7 +877,7 @@ export class Game {
     const point = this.barrels.get(first);
     if (point) this.explode(...point, 0, first);
   }
-  private explode(x: number, y: number, damage: number, first?: number) {
+  private explode(x: number, y: number, damage: number, first?: number, factor=1) {
     // Keep chain reactions iterative. Terrain only needs one rebuild per chain.
     const pending: (number | undefined)[] = [first];
     let changed = false;
@@ -803,9 +886,12 @@ export class Game {
         const point = this.barrels.get(id);
         if (!point) continue;
         this.barrels.delete(id);
-        damage = this.placedBarrels.delete(id) ? strength(4,this.best) : 100;
+        const owner=this.placedBarrels.get(id);
+        this.placedBarrels.delete(id);
+        damage = owner!==undefined ? strength(4,this.best) : 100;
+        factor=owner===undefined?1:value(this.team[owner].growth,'damage')/100;
         [x,y] = point;
-        this.extraEffects(4,x,y,damage,this.best,0);
+        this.extraEffects(4,x,y,damage,this.best,owner??0, factor);
         changed = true;
       }
       const range = 2 + Math.max(0, damage - 100) * .005;
@@ -814,7 +900,7 @@ export class Game {
       this.sounds.push(548);
       for (const actor of [...this.team.map((s) => s.actor), ...this.enemies]) {
         const d = Math.hypot(actor.x - x, actor.y - y);
-        if (d <= range) this.hurt(actor, x, y, amount(d), 'blast');
+        if (d <= range) this.hurt(actor, x, y, amount(d)*(actor.kind==='player'?1:factor), 'blast');
       }
       for (const [key, wall] of this.walls) {
         const d = Math.hypot(wall.x - x, wall.y - y);
@@ -857,7 +943,7 @@ export class Game {
       this.placement.set(p,id);
       if (slot === 4) {
         this.barrels.set(id,[x,y]);
-        this.placedBarrels.add(id);
+        this.placedBarrels.set(id,owner);
       } else this.walls.set(id,{x,y,hp:1000,fade:5});
       this.rebuildEdges();
       // Targets can span several ticks. Revoke paths into this cell and
@@ -892,7 +978,7 @@ export class Game {
       if (--d.timer >= 0) return true;
       const damage = strength(d.slot,this.best);
       this.extraEffects(d.slot,d.x,d.y,damage,this.best,d.owner);
-      this.explode(d.x,d.y,damage);
+      this.explode(d.x,d.y,damage,undefined,value(this.team[d.owner].growth,'damage')/100);
       return false;
     });
   }
@@ -904,11 +990,11 @@ export class Game {
     const {x,y,best,owner} = f;
     const rocket = f.kind === 'rocket';
     const damage = strength(rocket ? 8 : 5,best);
-    this.explode(x,y,damage);
+    this.explode(x,y,damage,undefined,value(this.team[owner].growth,'damage')/100);
     if (f.kind !== 'cluster') this.extraEffects(rocket ? 8 : 5,x,y,damage,best,owner);
   }
   private extraEffects(slot: EffectSlot, x: number, y: number, damage: number,
-    best: number, owner: number) {
+    best: number, owner: number, factor=value(this.team[owner].growth,'damage')/100) {
     const {split,level} = effectLevels(slot,best);
     if (split) for (let i = 0; i < 4; i++) {
       const a = (i + (this.flightRandom() - .5) / 2) * Math.PI / 2;
@@ -919,7 +1005,7 @@ export class Game {
     }
     for (let i = 0; i < level * 1.5; i++) {
       const a = (i + (this.flightRandom() - .5) / 4) * 2 * Math.PI / (level * 1.5);
-      this.delayed.push({x:x+Math.cos(a),y:y+Math.sin(a),damage,delay:2+Math.floor(this.flightRandom()*4)});
+      this.delayed.push({x:x+Math.cos(a),y:y+Math.sin(a),damage,factor,delay:2+Math.floor(this.flightRandom()*4)});
     }
   }
   private advanceFlights() {
@@ -933,7 +1019,7 @@ export class Game {
       this.delayed = [];
       for (const b of pending) {
         if (--b.delay > 0) this.delayed.push(b);
-        else this.explode(b.x,b.y,b.damage);
+        else this.explode(b.x,b.y,b.damage,undefined,b.factor);
       }
     }
     if (!this.flights.length) return;
@@ -1049,11 +1135,11 @@ export class Game {
       const power = rocket ? .5 : Math.max(.25, Math.min(.75, state.charging / this.rate));
       state.charging = 0;
       state.stock[slot]--;
-      state.cooldown = interval(slot,best);
+      state.cooldown = state.reload(interval(slot,best));
       if (rocket) this.sounds.push(560);
       const obstruction = this.wallDistance(p.x,p.y,ox,oy,1);
       const f: Flight = { kind: rocket ? 'rocket' : 'grenade', owner:this.team.indexOf(state),
-        x:startX,y:startY,z:rocket ? 1 : 1.25,dx:dx*power,dy:dy*power,dz:rocket ? 0 : power*.5,
+        x:startX,y:startY,z:rocket ? 1 : 1.25,dx:dx*power*value(state.growth,'range')/100,dy:dy*power*value(state.growth,'range')/100,dz:rocket ? 0 : power*.5,
         life:rocket ? 100 : 60,best };
       if (rocket && Number.isFinite(obstruction)) {
         f.x = p.x + ox * obstruction;
@@ -1063,9 +1149,9 @@ export class Game {
       return;
     }
     const uzi = slot === 2, shotgun = slot === 3, rail = slot === 10;
-    const range = reach(slot,best);
-    const damage = strength(slot,best);
-    state.cooldown = interval(slot,best);
+    const range = reach(slot,best)*value(state.growth,'range')/100;
+    const damage = strength(slot,best)*value(state.growth,'damage')/100;
+    state.cooldown = state.reload(interval(slot,best));
     if (slot !== 1) state.stock[slot]--;
     this.sounds.push(rail ? 559 : shotgun ? 561 : uzi ? 562 : 558);
 
@@ -1249,7 +1335,7 @@ export class Game {
             Math.hypot(a.x - x, a.y - y) <= a.radius + 0.25,
         );
         if (hits.length) {
-          for (const a of hits) this.hurt(a, ball.x, ball.y, 50, 'fireball');
+          for (const a of hits) this.hurt(a, ball.x, ball.y, this.superMode ? this.pressure.contact : 50, 'fireball');
           return false;
         }
         ball.x = x;
@@ -1314,7 +1400,7 @@ export class Game {
       this.nextLeap = !point;
       this.siege = {kind:point?'leap':'rain',points,age:0,
         radius:point?siege.radius:siege.rockRadius,
-        duration:point?Math.ceil(siege.radius/(.16*.75)):siege.rainTicks};
+        duration:point?Math.ceil(siege.radius/(.16*.75*(this.superMode ? .9 : 1))):siege.rainTicks};
       z.target = undefined;
       z.animate(point?'Crouch':'Summon',0);
       return true;
@@ -1371,7 +1457,7 @@ export class Game {
       if ((z.frame += Math.min(0.3 * speed * 25 * 1.5, 1)) >= 4) {
         const [u, v] = directions[z.dir];
         if (dx === u && dy === v) {
-          this.hurt(p, z.x, z.y, 50, 'melee');
+          this.hurt(p, z.x, z.y, this.superMode ? this.pressure.contact : 50, 'melee');
           this.sounds.push(540);
         } else {
           this.damageWall(this.key(x + u, y + v), 50);
@@ -1469,14 +1555,14 @@ export class Game {
     if (!this.advanceImpact(p)) {
       if (p.wait > 0) p.wait--;
       else {
-        p.hp = Math.min(200, p.hp + 200 / (this.rate * 30));
+        p.hp = Math.min(state.maxHealth, p.hp + 200 / (this.rate * 30));
         if (x || y) p.dir = direction(x, y);
         const oldX = p.x,
           oldY = p.y;
         // Classic AS2 ScaleN multiplies both axes independently.
         const step = input.equalSpeed
-          ? 0.16 / Math.max(1, Math.hypot(x, y))
-          : 0.16;
+          ? state.stride / Math.max(1, Math.hypot(x, y))
+          : state.stride;
         const other = this.team.find((s) => s !== state && s.actor.hp > 0)?.actor;
         let dx = x * step, dy = y * step;
         if (other && !this.target && !this.independent) {
@@ -1523,6 +1609,7 @@ export class Game {
     const state = this.team[index];
     if (!this.independent || index <= 0 || !state || state.departed) return;
     state.departed = true;
+    if (this.superMode && this.ticks===0) this.beginWave(1);
     state.actor.hp = 0;
     state.actor.animate('Dead', 0);
     state.respawn = state.charging = 0;
@@ -1550,7 +1637,7 @@ export class Game {
     const spawn = this.partnerSpawn(other);
     if (!spawn) return;
     [p.x, p.y] = spawn;
-    p.hp = 200;
+    p.hp = state.maxHealth;
     p.wait = 0;
     p.animate('Stand', 0);
     state.shield = this.target ? 25 : 125;
@@ -1564,6 +1651,10 @@ export class Game {
     this.awards.length = 0;
     this.sounds.length = 0;
     this.splats.length = 0;
+    if (this.draft) {
+      this.rubble.length=0;
+      return this.advanceDraft(this.draft);
+    }
     this.advanceWalls();
     if (this.blasts.length)
       this.blasts = this.blasts.filter((blast) => (blast.frame += 2.5) < 18);
@@ -1585,6 +1676,7 @@ export class Game {
     this.updatePickups();
     if (this.target) return;
     this.updateWave();
+    if (this.draft) return;
     this.advanceFireballs();
     this.routes();
     if ('mutants' in this.difficulty) this.rally();

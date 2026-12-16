@@ -27,7 +27,7 @@ type Seat = {
   compressLobby?: boolean;
   key: string; socket?: WebSocket; ready: boolean; input: Input; last: number; lastInput: number; sequence: number; stale: number;
 };
-type Room = { capacity: 2 | 3 | 4; code: string; seats: Seat[]; game?: Game; finished: boolean; ending: number; floor: FloorMarks[]; epoch: number; frame: number };
+type Room = { combatFrom?:number; capacity: 2 | 3 | 4; code: string; seats: Seat[]; game?: Game; finished: boolean; ending: number; floor: FloorMarks[]; epoch: number; frame: number };
 function occupied(r: Room) {
   return r.seats.filter(s => !s.departed);
 }
@@ -125,6 +125,7 @@ export function attachRooms(server: Server, loadMap = localMap, authorized?: (re
       if (!room || !seat) {
         if (m.type !== 'join' || typeof m.code !== 'string') return ws.close(4000, 'invalid');
         let code = m.code;
+        if (code[2]==='6' && m.growth!==true) return ws.close(4000,'version');
         if (roomPrefix(code)) {
           if (m.key) return ws.close(4000, 'invalid');
           if (rooms.size >= 64) return ws.close(4000, 'busy');
@@ -212,15 +213,20 @@ export function attachRooms(server: Server, loadMap = localMap, authorized?: (re
         }
         room.epoch++;
         room.frame = 0;
+        room.combatFrom=0;
         for (const s of room.seats) {
           s.sequence = 0;
           send(s.socket, { type: 'start', ticks: room.game.ticks, epoch: room.epoch });
         }
       }
-      if (m.type === 'input' && seat.ready && [-1,0,1].includes(m.x) && [-1,0,1].includes(m.y)) {
+      if (m.type==='choose' && room.game?.draft && m.epoch===room.epoch && allReady(room)) {
+        room.game.choose(room.seats.indexOf(seat),m.wave,m.card);
+        return;
+      }
+      if (m.type === 'input' && !room.game?.draft && seat.ready && [-1,0,1].includes(m.x) && [-1,0,1].includes(m.y)) {
         // Frame references are based on this server, independent of clock skew.
         if (m.epoch !== room.epoch || !Number.isSafeInteger(m.seq) || m.seq <= seat.sequence ||
-            !Number.isSafeInteger(m.frame) || m.frame > room.frame || m.frame < Math.max(0, room.frame - (room.capacity > 2 ? 16 : 12))) {
+            !Number.isSafeInteger(m.frame) || m.frame > room.frame || m.frame < (room.combatFrom??0) || m.frame < Math.max(0, room.frame - (room.capacity > 2 ? 16 : 12))) {
           seat.stale++;
           return;
         }
@@ -256,8 +262,13 @@ export function attachRooms(server: Server, loadMap = localMap, authorized?: (re
       for (const s of r.seats) if (now - s.lastInput > 500) s.input = { ...idle(), cancel: true };
       const before = measure ? performance.now() : 0;
       // Current marks are already included in the checkpoint.
-      recordFloor(r.floor, g);
+      const drafting=!!g.draft;
+      if (!drafting) recordFloor(r.floor, g);
       g.step(r.seats[0].input, ...r.seats.slice(1).map(s => s.input));
+      if (drafting!==!!g.draft) {
+        for (const seat of r.seats) seat.input=idle();
+        r.combatFrom=r.frame+1;
+      }
       if (measure) {
         logicMs += performance.now() - before;
         steps++;

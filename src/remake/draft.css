@@ -1,0 +1,28 @@
+#growth-hint {font:bold 13px sans-serif; text-align:center; color:#ffce67}
+#draft:not([hidden]) {position:fixed; inset:0; z-index:30; background:#100e10bc; display:grid;
+  place-content:safe center; overflow:auto; color:white; text-align:center; touch-action:manipulation}
+#draft article {width:min(94vw,610px); box-sizing:border-box; padding:12px; background:#161515f5;
+  border-top:4px solid #ff462c; box-shadow:0 6px 24px #0007}
+#draft h2 {margin:0; font:bold 20px sans-serif; letter-spacing:1px}
+#draft time {color:#ffd163; font:bold 23px monospace}
+#draft progress {width:100%; height:6px; accent-color:#ffb733}
+#draft h3 {font:bold 14px sans-serif; margin:10px 0 6px; color:#eee}
+#draft .cards {display:flex; gap:6px; justify-content:center}
+#draft button {width:32%; height:auto; background:#322f30; border:1px solid #726964; padding:12px 0;
+  font:bold clamp(13px,3vw,19px) sans-serif; color:white; cursor:pointer; touch-action:manipulation}
+#draft [data-stat=health] {--accent:#9fdf88}
+#draft [data-stat=move] {--accent:#78cbff}
+#draft [data-stat=damage] {--accent:#ff805e}
+#draft [data-stat=range] {--accent:#dab0ff}
+#draft [data-stat=rate] {--accent:#ffd475}
+#draft .cards button {border-top:3px solid var(--accent)}
+#draft button:disabled {opacity:.35; cursor:default}
+#draft button.locked {opacity:1; border-color:var(--accent)}
+#draft button:enabled:is(:hover,:focus-visible) {background:#642a1c; border-color:#ffae45}
+#draft small {display:block; margin-top:7px; color:var(--accent); font:bold clamp(11px,2.6vw,16px) monospace}
+#draft kbd {font:bold 12px monospace; color:var(--accent); margin-right:6px; border:1px solid; padding:1px 3px}
+#draft #hold {color:#eee; font:14px sans-serif; background:#151415; border:1px solid #aaa; padding:9px 16px; margin-top:10px}
+@media(max-height:400px) {
+  #draft article {padding:6px 10px} #draft h3 {margin:4px 0} #draft button {padding:6px 0}
+  #draft #hold {margin-top:5px} #draft small {margin-top:3px}
+}
