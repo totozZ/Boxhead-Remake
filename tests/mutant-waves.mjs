@@ -26,8 +26,8 @@ for (let id = 1; id <= 18; id++) {
       }
     }
   }
-  for (const kind of ['zombie','runner','shell','herald','devil'])
+  for (const kind of ['zombie','runner','shell','herald','devil','siege'])
     assert(seen.has(kind), 'Missing ' + kind + ' in room ' + id);
   assert(supported,'No boosted movement in room ' + id);
 }
-console.log('18 maps, 4 shielded seats, 1100 ticks per map, all five enemy types and rally, peak',peak);
+console.log('18 maps, 4 shielded seats, 1100 ticks per map, all six enemy types and rally, peak',peak);

@@ -1,3 +1,4 @@
+import { inside, leapPoint, rainPoints, siegeRules as siege, type Siege } from './siege.ts';
 import { applyMilestones, automatic, capacity, effectLevels, interval, inventory,
   isSlot, reach, slots, strength, widthLevel, type EffectSlot, type Slot } from './progression.ts';
 export { capacity, isSlot, slots, upgrades, type Slot } from './progression.ts';
@@ -127,10 +128,11 @@ export class Actor {
   constructor(
     public x: number,
     public y: number,
-    readonly kind: 'player' | 'zombie' | 'devil' | 'runner' | 'shell' | 'herald' = 'zombie',
+    readonly kind: 'player' | 'zombie' | 'devil' | 'runner' | 'shell' | 'herald' | 'siege' = 'zombie',
   ) {
     this.action = this.idleAction;
-    this.hp = kind === 'devil' ? 1000 : kind === 'player' ? 200 : kind === 'shell' ? 250 : kind === 'herald' ? 150 : 100;
+    if (kind === 'siege') this.attackDelay = siege.firstCast;
+    this.hp = kind === 'siege' ? 700 : kind === 'devil' ? 1000 : kind === 'player' ? 200 : kind === 'shell' ? 250 : kind === 'herald' ? 150 : 100;
   }
   get idleAction() {
     return this.kind === 'player' || this.kind === 'devil' ? 'Stand' : 'Zombie_Stand';
@@ -316,6 +318,7 @@ export class Game {
     this.difficulty = difficulties[options.difficulty ?? 0] ?? difficulties[0];
 
     if (!this.target) this.beginWave(this.difficulty.wave);
+    this.siegeSeed = seed ^ 0x5e163;
     this.effectSeed = seed ^ 0x6a09e667;
     this.flightSeed = seed ^ 0x791c34;
     this.rewardSeed = seed;
@@ -498,7 +501,7 @@ export class Game {
         p === this.player && !this.partner ? this.enemies : [...this.team.map((s) => s.actor), ...this.enemies];
       // PlayerCollide skips Mapwho only on voluntary movement.
       for (const z of impact || this.collisions ? contacts : []) {
-        if (z === source || z.hp <= 0) continue;
+        if (z.action === 'Air' || z === source || z.hp <= 0) continue;
         const dist = Math.hypot(x - z.x, y - z.y);
         const gap = p.radius + z.radius;
         if (dist >= gap) continue;
@@ -533,7 +536,12 @@ export class Game {
     if (!this.damage && actor.kind === 'player' && (source === 'shot' || source === 'blast')) return;
     if (actor.hp <= 0 || (actor.kind === 'player' &&
         this.team.some((s) => s.actor === actor && s.shield > 0))) return;
+    if (actor.action === 'Air') return;
     actor.hp = Math.max(0, actor.hp - damage);
+    if (actor.kind === 'siege') {
+      if (actor.hp) { this.splat(actor); return; }
+      this.siege = null;
+    }
     const dx = actor.x - fromX,
       dy = actor.y - fromY;
     const length = Math.hypot(dx, dy);
@@ -660,10 +668,16 @@ export class Game {
       const index = this.rules.total - this.remaining;
       const slot = index % 5;
       const mutant = 'mutants' in this.difficulty;
-      const kind = devil ? 'devil' : mutant && slot === 0 ? 'runner'
+      const elite = mutant && this.wave >= 5 && index === 3;
+      const kind = devil ? 'devil' : elite ? 'siege' : mutant && slot === 0 ? 'runner'
         : mutant && slot === 2 ? 'shell'
         : mutant && this.wave >= 2 && index % 15 === 4 ? 'herald' : 'zombie';
-      this.enemies.push(new Actor(x + 0.5, y + 0.5, kind));
+      const enemy = new Actor(x + 0.5, y + 0.5, kind);
+      if (kind === 'siege') {
+        enemy.hp += Math.min(600,(this.wave-5)*30) + 180*(this.team.filter(s=>!s.departed).length-1);
+        this.nextLeap = true;
+      }
+      this.enemies.push(enemy);
       if (devil) {
         this.devilRemaining--;
         this.devilTimer = this.devils.spawnDelay;
@@ -829,6 +843,10 @@ export class Game {
           a !== p && a.hp > 0 && this.key(a.x,a.y) === id)) return;
     if (slot === 4 || slot === 6) {
       if (this.placement.has(p)) return;
+      if (this.siege?.kind === 'leap' && this.siege.age < this.siege.duration) {
+        const [tx,ty] = this.siege.points[0];
+        if (Math.abs(tx-x)<1 && Math.abs(ty-y)<1) return;
+      }
       // A neighbour may straddle the boundary without occupying the centre cell.
       if (this.team.some(({actor:a}) => a !== p && a.hp > 0 &&
           Math.abs(a.x-x) < .5+a.radius && Math.abs(a.y-y) < .5+a.radius)) return;
@@ -1106,7 +1124,7 @@ export class Game {
     // Damage filtering happens after contact, including a protected teammate.
     const targets = this.partner ? [...this.team.map(s => s.actor).filter(a => a !== p), ...this.enemies] : this.enemies;
     for (const z of targets) {
-      if (z === p || z.hp <= 0) continue;
+      if (z.action === 'Air' || z === p || z.hp <= 0) continue;
       const rx = z.x - startX,
         ry = z.y - startY;
       const along = rx * dx + ry * dy,
@@ -1278,6 +1296,47 @@ export class Game {
       }
     }
   }
+  siege: Siege | null = null;
+  private siegeSeed: number;
+  private nextLeap = true;
+  private cast(z:Actor) {
+    const cast = this.siege;
+    if (!cast) {
+      if (--z.attackDelay>0 || z.action==='Zombie_Attack') return false;
+      const players = this.team.map(s=>s.actor).filter(p=>p.hp>0);
+      const free = (x:number,y:number)=>this.mapFree(x,y,.4);
+      const point = this.nextLeap && leapPoint(players,free);
+      const points = point ? [point] : rainPoints(players,this.room.size,free,()=>{
+        this.siegeSeed = (Math.imul(1664525,this.siegeSeed)+1013904223)>>>0;
+        return this.siegeSeed/4294967296;
+      },this.wave);
+      if (!points.length) { z.attackDelay=25; return false; }
+      this.nextLeap = !point;
+      this.siege = {kind:point?'leap':'rain',points,age:0,
+        radius:point?siege.radius:siege.rockRadius,
+        duration:point?Math.ceil(siege.radius/(.16*.75)):siege.rainTicks};
+      z.target = undefined;
+      z.animate(point?'Crouch':'Summon',0);
+      return true;
+    }
+    const leap = cast.kind==='leap';
+    const age = ++cast.age;
+    if (age===cast.duration) {
+      if (leap) [z.x,z.y]=cast.points[0];
+      z.animate('Recover',0);
+      for (const {actor:p} of this.team) {
+        const hit = cast.points.find(point=>inside(p,point,cast.radius));
+        if (hit) this.hurt(p,hit[0],hit[1],leap?siege.leapDamage:siege.rainDamage,'melee');
+      }
+    } else if (age>=cast.duration+siege.recovery) {
+      this.siege=null;
+      z.attackDelay=Math.max(55,105-this.wave*2);
+      z.animate(z.idleAction,0);
+    } else if (leap && age<cast.duration && age>=cast.duration-siege.flight) {
+      z.animate('Air',1);
+    } else z.frame++;
+    return true;
+  }
   private pursue(z: Actor) {
     let p = this.player;
     for (let i = 1; i < this.team.length; i++) {
@@ -1298,6 +1357,7 @@ export class Game {
       }
       return;
     }
+    if (z.kind==='siege' && this.cast(z)) return;
     if (z.wait > 0) {
       z.wait--;
       return;

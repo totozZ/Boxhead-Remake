@@ -124,3 +124,59 @@ it('applies a non-stacking four-cell rally only to walkers and ends it on death'
   expect(z.x-x).toBeCloseTo(g.rules.speed);
   expect(z.action).toBe('Zombie_Walk');
 });
+
+it('introduces a single siege in wave five and preserves the budget',()=>{
+  const g=new Game(map,12,0,{difficulty:4});
+  for(let wave=1;wave<5;wave++){
+    g.remaining=0;
+    run(g,1);
+  }
+  run(g,100);
+  expect(g.waveTotal).toBe(30);
+  expect(g.enemies[3].kind).toBe('siege');
+  expect(g.enemies[3].hp).toBe(700);
+});
+
+it('locks leap, permits exactly 75% travel and hits once just inside',()=>{
+  for(const speed of [.75,.749,0]){
+    const g=new Game(map);
+    const z=new Actor(12,20,'siege');
+    g.enemies.push(z);
+    run(g,38);
+    expect(g.siege?.points).toEqual([[20.5,20.5]]);
+    for(let i=0;i<39;i++) g.step({...idle,x:speed});
+    expect(z.action).toBe('Air');
+    expect(g.player.hp).toBe(200);
+    const client=new Game(map);
+    applySnapshot(client,JSON.parse(JSON.stringify(snapshot(g))));
+    expect(client.siege).toEqual(g.siege);
+    g.step({...idle,x:speed});
+    expect(z.x).toBe(20.5);
+    expect(g.player.hp).toBe(speed===.75?200:125);
+    run(g,10);
+    expect(g.player.hp).toBeGreaterThanOrEqual(125);
+  }
+});
+
+it('targets the denser group and skips sealed centres',async()=>{
+  const {leapPoint}=await import('../src/remake/siege');
+  const team=[new Actor(1,1),new Actor(21,21),new Actor(25,21)];
+  expect(leapPoint(team,()=>true)).toEqual([23,21]);
+  expect(leapPoint(team,()=>false)).toBeUndefined();
+  expect(leapPoint(team.slice(1),(x,y)=>x>20 && Math.abs(y-21)<.5)).toBeDefined();
+});
+
+it('cancels warning on lethal damage and clears the corpse',()=>{
+  const g=new Game(map);
+  const z=new Actor(26,20.5,'siege');
+  z.hp=1;
+  z.attackDelay=0;
+  g.enemies.push(z);
+  run(g,1);
+  expect(g.siege).toBeTruthy();
+  g.step({...idle,fire:true,spread:false});
+  expect(g.siege).toBeNull();
+  expect(z.action).toBe('Dying');
+  run(g,70);
+  expect(g.enemies).not.toContain(z);
+});

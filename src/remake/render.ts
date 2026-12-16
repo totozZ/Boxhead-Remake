@@ -1,3 +1,4 @@
+import { drawSiege, warning } from './siege-art.ts';
 import { upgrades, rallyRadius, Actor, type Game, type Room, type Pair } from './core.ts';
 import { baseCharacters, characters, type Character } from './characters.ts';
 export { characters };
@@ -548,16 +549,22 @@ export class Renderer {
       }
       c.restore();
     }
+    if (game.siege) warning(c,game.siege,false);
     // Draw obstacle bases above the stained floor, keeping wall faces clean.
     for (const [bx, by, [id, ox, oy]] of room.blocks)
       c.drawImage(images[id], Math.round(bx + ox), Math.round(by + oy));
     const layers = [...enemies, ...game.team.map((state) => state.actor)].map((a) => ({
-      depth: a.hp <= 0 ? -1 : a.y * 32,
+      depth: a.action==='Air' ? Infinity : a.hp <= 0 ? -1 : a.y * 32,
       draw: () => {
         const state = a.kind === 'player' ? game.team.find((s) => s.actor === a) : undefined;
         if (!state) c.globalAlpha = a.opacity(game.rate);
         else if (a.action === 'Dead') c.globalAlpha = Math.max(0, Math.min(1, (state.respawn - 26) / game.rate));
         else if (state.shield % 2) c.globalAlpha = 0.5;
+        if (a.kind==='siege') {
+          drawSiege(c,a,game.siege);
+          c.globalAlpha=1;
+          return;
+        }
         if (a.action === 'Rally' && a.hp > 0) {
           c.save();
           c.translate(Math.round(a.x*32),Math.round(a.y*32)-45);
@@ -679,6 +686,7 @@ export class Renderer {
           c.drawImage(images[id], Math.round(bx + ox), Math.round(by + oy)),
       });
     for (const l of layers.sort((a, b) => a.depth - b.depth)) l.draw();
+    if (game.siege) warning(c,game.siege,true);
     if (game.partner) {
       c.save();
       c.font = 'bold 12px Arial';

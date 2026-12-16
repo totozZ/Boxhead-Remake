@@ -2,7 +2,7 @@
 
 - Updated: 2026-12-16
 - Current objective: 异变玩法、角色外观和四人网页内测，详见 [总指令](docs/PLAN.md)、[路线图](docs/ROADMAP.md)、[历史进度](docs/PROGRESS.md)。
-- Current work unit: W-004
+- Current work unit: W-014
 
 ## Blockers
 
@@ -26,13 +26,13 @@ W-004 已收到第二轮用户反馈，待异地复测。已核对远端游戏�
 | W-011 | P0 | maintenance | Done | Passed | W-010 | [UZI 连发听感](docs/work/W-011.md) | TR-20261215-021, TR-20261216-002, TR-20261216-003 | — |
 | W-012 | P0 | feature | Done | Passed | W-011 | [异变与换皮](docs/work/W-012.md) | TR-20261216-005 | — |
 | W-013 | P0 | feature | Done | Passed | W-012 | [异变后续波次与外观](docs/work/W-013.md) | TR-20261216-006 | — |
-| W-014 | P0 | feature | Backlog | NotRun | W-013 | [超级异变](docs/work/W-014.md) | — | — |
-| W-015 | P0 | feature | Backlog | NotRun | W-013 | [围城者双技能与抓投备案](docs/work/W-015.md) | — | — |
+| W-014 | P0 | feature | Ready | NotRun | W-013 | [超级异变](docs/work/W-014.md) | — | — |
+| W-015 | P0 | feature | Done | Passed | W-013 | [围城者双技能与抓投备案](docs/work/W-015.md) | TR-20261216-009 | — |
 <!-- project-plan-orchestrator:work-items:end -->
 
 ## Next action
 
-W-004 待授权后用同版本网页复测异变四人房，关注第 10 波鼓舞者紫圈交叠、加速压力和外观辨识度。W-014 和 W-015 仅记录想法，暂不进入开发。
+W-004 待授权后用同版本网页复测异变四人房，关注第 10 波鼓舞者紫圈交叠、加速压力和外观辨识度。W-015 本地通过，继续 W-014。
 
 ## Record index
 

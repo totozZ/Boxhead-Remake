@@ -356,4 +356,40 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: 164 项单测和双平台构建、资源核对通过。18 图各 1100 帧，四静止保护席均观察到五种怪和 Rally，最多 58 个敌人。异变首波四席第 114 帧一致。第 10 波三引擎各房四席于 151、152、153 帧分别一致，含 herald。八角色画面、六种触控尺寸、十槽、联机重连重赛、微信模拟通过。画面对照使用本地人工摆放场景，未测公网真机。
 - Links: W-013
 
+## TR-20261216-007
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T20:29:18+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: debfa5d3bb3767870362a8adc3c868f12bbed9a4 (dirty working tree)
+- Work: W-015
+- Procedure: node --experimental-transform-types tests/mutant-waves.mjs
+- Result: Failed
+- Evidence: 第二个普通名额被替换后第18图1100帧没有观察到鼓舞加速，164项单测通过。
+- Links: W-015
+
+## TR-20261216-008
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T20:31:55+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: debfa5d3bb3767870362a8adc3c868f12bbed9a4 (dirty working tree)
+- Work: W-015
+- Procedure: python tests/siege.py 和 MUTANT_LEVEL=5 的 tests/mutants.py
+- Result: Failed
+- Evidence: 初测第1图单人9.2秒阵亡未到暂停，四人恢复后只等6.3秒尚未进入落石判伤。改用第18图单人撤离和延长联机观察。
+- Links: W-015
+
+## TR-20261216-009
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T20:32:14+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: debfa5d3bb3767870362a8adc3c868f12bbed9a4 (dirty working tree)
+- Work: W-015
+- Procedure: npm test, build:remake, replay, node --experimental-transform-types tests/mutant-waves.mjs, Chromium siege.py, MUTANT_LEVEL=5 mutants.py, coop/slots/touch.py
+- Result: Passed
+- Evidence: 168单测、18图回放与六类敌人1100帧通过。单人双人第18图截图，四席第1图121帧暂停、P4刷新续局、两招判伤帧同步、团灭重赛、十槽和六尺寸触控通过。
+- Links: W-015
+
 <!-- project-plan-orchestrator:tests:end -->
