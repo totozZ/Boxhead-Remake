@@ -27,7 +27,7 @@ W-004 已收到第二轮用户反馈，待异地复测。已核对远端游戏�
 | W-012 | P0 | feature | Done | Passed | W-011 | [异变与换皮](docs/work/W-012.md) | TR-20261216-005 | — |
 | W-013 | P0 | feature | Done | Passed | W-012 | [异变后续波次与外观](docs/work/W-013.md) | TR-20261216-006 | — |
 | W-014 | P0 | feature | Backlog | NotRun | W-013 | [超级异变](docs/work/W-014.md) | — | — |
-| W-015 | P0 | feature | Backlog | NotRun | W-013 | [高压精英](docs/work/W-015.md) | — | — |
+| W-015 | P0 | feature | Backlog | NotRun | W-013 | [围城者双技能与抓投备案](docs/work/W-015.md) | — | — |
 <!-- project-plan-orchestrator:work-items:end -->
 
 ## Next action
