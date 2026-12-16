@@ -40,7 +40,9 @@ export const classicDifficulties = [
 export const difficulties = [
   ...classicDifficulties,
   { label: '异变', wave: 1, multiplier: 1, mutants: true },
+  { label: '异变', wave: 10, multiplier: 10, mutants: true },
 ] as const;
+export const rallyRadius = 4;
 export type GameOptions = {
   coop?: boolean;
   onlinePlayers?: 2 | 3 | 4;
@@ -125,10 +127,10 @@ export class Actor {
   constructor(
     public x: number,
     public y: number,
-    readonly kind: 'player' | 'zombie' | 'devil' | 'runner' | 'shell' = 'zombie',
+    readonly kind: 'player' | 'zombie' | 'devil' | 'runner' | 'shell' | 'herald' = 'zombie',
   ) {
     this.action = this.idleAction;
-    this.hp = kind === 'devil' ? 1000 : kind === 'player' ? 200 : kind === 'shell' ? 250 : 100;
+    this.hp = kind === 'devil' ? 1000 : kind === 'player' ? 200 : kind === 'shell' ? 250 : kind === 'herald' ? 150 : 100;
   }
   get idleAction() {
     return this.kind === 'player' || this.kind === 'devil' ? 'Stand' : 'Zombie_Stand';
@@ -655,10 +657,12 @@ export class Game {
       )
         continue;
       // Replace slots, keeping wave counts, spawn RNG and progression unchanged.
-      const slot = (this.rules.total - this.remaining) % 5;
+      const index = this.rules.total - this.remaining;
+      const slot = index % 5;
       const mutant = 'mutants' in this.difficulty;
       const kind = devil ? 'devil' : mutant && slot === 0 ? 'runner'
-        : mutant && slot === 2 ? 'shell' : 'zombie';
+        : mutant && slot === 2 ? 'shell'
+        : mutant && this.wave >= 2 && index % 15 === 4 ? 'herald' : 'zombie';
       this.enemies.push(new Actor(x + 0.5, y + 0.5, kind));
       if (devil) {
         this.devilRemaining--;
@@ -1261,6 +1265,19 @@ export class Game {
     if (z.action === 'Rush') z.animate('Zombie_Stand', 0);
     return base * 1.7;
   }
+  // Resolve the aura before movement, independent of enemy iteration order.
+  // Only walking speed changes. Overlapping auras cannot stack.
+  private readonly rallied = new Set<Actor>();
+  private rally() {
+    this.rallied.clear();
+    for (const h of this.enemies) {
+      if (h.kind !== 'herald' || h.hp <= 0) continue;
+      for (const z of this.enemies) {
+        if (z.kind !== 'zombie' || z.hp <= 0) continue;
+        if ((z.x-h.x)**2 + (z.y-h.y)**2 <= rallyRadius**2) this.rallied.add(z);
+      }
+    }
+  }
   private pursue(z: Actor) {
     let p = this.player;
     for (let i = 1; i < this.team.length; i++) {
@@ -1318,6 +1335,9 @@ export class Game {
       this.enemyVoice(546);
       return;
     }
+    const boosted = this.rallied.has(z);
+    if (boosted) speed *= 1.6;
+    else if (z.action === 'Rally') z.animate('Zombie_Stand', 0);
     if (z.kind === 'runner') {
       speed = this.runnerSpeed(z, Math.hypot(dx, dy), speed);
       if (!speed) return;
@@ -1370,7 +1390,8 @@ export class Game {
       d = Math.hypot(u, v);
     z.dir = direction(u, v);
     const rushing = z.kind === 'runner' && z.attackDelay > 57;
-    z.animate(devil ? 'Walk' : rushing ? 'Rush' : 'Zombie_Walk', rushing ? .68 : .34);
+    const walk = devil ? 'Walk' : rushing ? 'Rush' : boosted ? 'Rally' : 'Zombie_Walk';
+    z.animate(walk, rushing ? .68 : boosted ? .54 : .34);
     if (d <= speed) {
       [z.x, z.y] = z.target;
       z.target = undefined;
@@ -1506,6 +1527,7 @@ export class Game {
     this.updateWave();
     this.advanceFireballs();
     this.routes();
+    if ('mutants' in this.difficulty) this.rally();
     // Rebuild after spawning and damage. Later actors must see positions and
     // target changes already made by earlier actors in this very step.
     this.reserved.fill(0);

@@ -84,3 +84,43 @@ it('keeps the rush inside walls and breaks shell armor at 100 hp on both peers',
     expect(shell.x-x).toBeCloseTo(host.rules.speed*(hp>100 ? .8 : 1.9));
   }
 });
+
+it('adds support from wave two and preserves the advanced wave budget', () => {
+  const g = new Game(map,12,0,{difficulty:4});
+  g.remaining = 0;
+  run(g,1);
+  expect(g.wave).toBe(2);
+  run(g,145);
+  expect(g.enemies[4].kind).toBe('herald');
+  expect(inviteCode('?online=015123456')).toBe('015123456');
+  const advanced = new Game(map,12,0,{difficulty:5});
+  expect(advanced.wave).toBe(10);
+  expect(advanced.best).toBe(10);
+  expect(advanced.waveTotal).toBe(55);
+  run(advanced,100);
+  expect(advanced.enemies[4].kind).toBe('herald');
+});
+
+it('applies a non-stacking four-cell rally only to walkers and ends it on death', () => {
+  const g = new Game(map,12,0,{difficulty:5});
+  const a = new Actor(9.5,16.5,'herald');
+  const b = new Actor(9.5,23.5,'herald');
+  const z = new Actor(9.5,20.5);
+  const far = new Actor(14.5,20.5);
+  const shell = new Actor(11.5,16.5,'shell');
+  g.enemies.push(z,a,b,far,shell);
+  run(g,1);
+  expect(z.x-9.5).toBeCloseTo(g.rules.speed*1.6);
+  expect(far.x-14.5).toBeCloseTo(g.rules.speed);
+  expect(Math.hypot(shell.x-11.5,shell.y-16.5)).toBeCloseTo(g.rules.speed*.8);
+  expect(z.action).toBe('Rally');
+  const viewer = new Game(map);
+  applySnapshot(viewer,JSON.parse(JSON.stringify(snapshot(g))));
+  expect(viewer.enemies[0].action).toBe('Rally');
+  expect(viewer.enemies[1].kind).toBe('herald');
+  a.hp = b.hp = 0;
+  const x = z.x;
+  run(g,1);
+  expect(z.x-x).toBeCloseTo(g.rules.speed);
+  expect(z.action).toBe('Zombie_Walk');
+});

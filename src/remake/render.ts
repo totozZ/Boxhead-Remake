@@ -1,4 +1,4 @@
-import { upgrades, Actor, type Game, type Room, type Pair } from './core.ts';
+import { upgrades, rallyRadius, Actor, type Game, type Room, type Pair } from './core.ts';
 import { baseCharacters, characters, type Character } from './characters.ts';
 export { characters };
 
@@ -128,6 +128,8 @@ const swat: Record<string, number> = {
   Hand: 0,
 };
 const colors: Record<Character, Record<string, number>> = {
+  Falcon: { Hair: 0xffffff, Bandana: 0xd42e52, UpperArm: 0xf2f6ff, LowerArm: 0xc42743, Hand: 0x20233f, Foot: 0x293859 },
+  Onyx: { Hair: 0x181721, Bandana: 0xffd56a, UpperArm: 0x252636, LowerArm: 0xffbe31, Hand: 0x1a1926, Foot: 0x161622 },
   Frost: { Hair: 0xe1faff, Bandana: 0x00dfff, UpperArm: 0xdffbff, LowerArm: 0x127dbe, Hand: 0x10253b, Foot: 0x13243e },
   Ember: { Hair: 0x272231, Bandana: 0xff5a12, UpperArm: 0xf44216, LowerArm: 0x47263a, Hand: 0xffb021, Foot: 0x201925 },
   Swat: swat,
@@ -154,6 +156,17 @@ const zombie: Record<string, number> = {
   Hand: 11584734,
 };
 
+const herald = { Charcoal: 0x5422a3, LightSteelBlue: 0xe2baff, UpperArm: 0x885bdc, LowerArm: 0xdab0ff, Hand: 0x412173 };
+const tiles = {
+  Frost: ['#102441','#1877bd','#56faff'],
+  Ember: ['#25172a','#b72a16','#ff981b'],
+  Falcon: ['#1b2744','#f8faff','#f1264d'],
+  Onyx: ['#11111c','#2d3045','#ffd14e'],
+  runner: ['#451637','#ad206b','#ff8cd6'],
+  shell: ['#233b38','#547265','#ffc743'],
+  cracked: ['#153c27','#579927','#eaff37'],
+  herald: ['#281541','#6b29be','#dfbdff'],
+};
 const runner = { Charcoal: 0x7c165b, LightSteelBlue: 0xff79ce, UpperArm: 0xb13983, LowerArm: 0xff79ce, Hand: 0xffdeb2 };
 const shell = { Charcoal: 0x34514c, LightSteelBlue: 0xffc743, UpperArm: 0xf1a51e, LowerArm: 0x39564d, Hand: 0x233431 };
 const cracked = { ...shell, Charcoal: 0x68b729, LightSteelBlue: 0xeeff4e, UpperArm: 0x538427, LowerArm: 0xb3ed27 };
@@ -314,16 +327,12 @@ export class Renderer {
   character: Character = 'Swat';
 
   // Original 64px material tiles. Reuse the mesh UVs in every animation.
-  private tile(style: string, mat: string) {
+  private tile(style: keyof typeof tiles, mat: string) {
     const key = 'tile/' + style + '/' + mat;
     const cached = this.cache.get(key);
     if (cached) return cached;
     const c = this.createSurface(64, 64);
-    const [dark, mid, bright] = style === 'Frost' ? ['#102441','#1877bd','#56faff']
-      : style === 'Ember' ? ['#25172a','#b72a16','#ff981b']
-      : style === 'runner' ? ['#451637','#ad206b','#ff8cd6']
-      : style === 'shell' ? ['#233b38','#547265','#ffc743']
-      : ['#153c27','#579927','#eaff37'];
+    const [dark, mid, bright] = tiles[style];
     c.fillStyle = dark;
     c.fillRect(0,0,64,64);
     c.fillStyle = mid;
@@ -339,7 +348,16 @@ export class Renderer {
     } else {
       c.fillRect(5,4,54,50);
       c.fillStyle = bright;
-      if (style === 'shell') {
+      if (style === 'Falcon') {
+        polygon(c,[0,5,32,33,64,5,64,26,32,54,0,26]);
+        c.fill();
+      } else if (style === 'Onyx' || style === 'herald') {
+        polygon(c,[32,0,60,30,32,60,4,30]);
+        c.fill();
+        c.fillStyle = dark;
+        polygon(c,[32,15,45,30,32,45,19,30]);
+        c.fill();
+      } else if (style === 'shell') {
         for (const y of [10,30,50]) c.fillRect(0,y,64,8);
       } else if (style === 'cracked' || style === 'Ember') {
         polygon(c,[31,0,54,0,34,25,54,25,11,61,24,35,7,35]);
@@ -361,7 +379,7 @@ export class Renderer {
 
   portrait(character: Character) {
     const pose = new Actor(0,0,'player');
-    pose.dir = character === 'Ember' ? 3 : 1;
+    pose.dir = character === 'Ember' || character === 'Onyx' ? 3 : 1;
     return this.sprite(pose,true,1,undefined,character);
   }
 
@@ -377,10 +395,10 @@ export class Renderer {
       images,
     } = this.assets;
     const name = reaction?.action ?? (actor.action === 'Windup' ? 'Zombie_Stand'
-      : actor.action === 'Rush' ? 'Zombie_Walk' : actor.action);
+      : actor.action === 'Rush' || actor.action === 'Rally' ? 'Zombie_Walk' : actor.action);
     const style = player ? character : actor.kind === 'shell' && !actor.armored ? 'cracked' : actor.kind;
     const palette: Record<string,number> = player ? colors[character] : style === 'devil' ? devil
-      : style === 'runner' ? runner : style === 'shell' ? shell : style === 'cracked' ? cracked : zombie;
+      : style === 'herald' ? herald : style === 'runner' ? runner : style === 'shell' ? shell : style === 'cracked' ? cracked : zombie;
     const group = player
       ? actor.hp <= 0 || reaction
         ? 'Player_'
@@ -438,9 +456,8 @@ export class Renderer {
         polygon(c, points);
         const mat = part.Shape_Material[i],
           m = part.Shape_Matrix[i];
-        const custom = (mat.startsWith('Body_') || mat.startsWith('Head_')) &&
-          (style === 'Frost' || style === 'Ember' || style === 'runner' || style === 'shell' || style === 'cracked');
-        const texture = custom ? this.tile(style,mat) : images[
+        const custom = mat.startsWith('Body_') || mat.startsWith('Head_');
+        const texture = custom && style in tiles ? this.tile(style as keyof typeof tiles,mat) : images[
             mat.startsWith('Body_')
               ? (player ? character + '_' : group) + mat
               : player && character === 'Bambo' && mat.startsWith('Head_')
@@ -516,6 +533,21 @@ export class Renderer {
     c.save();
     c.translate(-x, -y);
     c.drawImage(this.floor.canvas, 0, 0);
+    // Pulse on the floor underneath the actors. The outer edge is the actual range.
+    for (const h of enemies) {
+      if (h.kind !== 'herald' || h.hp <= 0) continue;
+      const phase = (game.ticks % 40) / 40;
+      c.save();
+      c.strokeStyle = '#8931d1';
+      c.lineWidth = 2;
+      for (const r of [1, phase]) {
+        c.globalAlpha = r === 1 ? .32 : .6 * (1-phase);
+        c.beginPath();
+        c.arc(h.x*32,h.y*32,rallyRadius*32*r,0,2*Math.PI);
+        c.stroke();
+      }
+      c.restore();
+    }
     // Draw obstacle bases above the stained floor, keeping wall faces clean.
     for (const [bx, by, [id, ox, oy]] of room.blocks)
       c.drawImage(images[id], Math.round(bx + ox), Math.round(by + oy));
@@ -526,6 +558,17 @@ export class Renderer {
         if (!state) c.globalAlpha = a.opacity(game.rate);
         else if (a.action === 'Dead') c.globalAlpha = Math.max(0, Math.min(1, (state.respawn - 26) / game.rate));
         else if (state.shield % 2) c.globalAlpha = 0.5;
+        if (a.action === 'Rally' && a.hp > 0) {
+          c.save();
+          c.translate(Math.round(a.x*32),Math.round(a.y*32)-45);
+          c.fillStyle = '#a758ff';
+          c.strokeStyle = '#361162';
+          polygon(c,[-6,3,0,-2,6,3,6,7,0,2,-6,7]);
+          c.closePath();
+          c.fill();
+          c.stroke();
+          c.restore();
+        }
         if (a.kind === 'runner' && a.hp > 0 && (a.action === 'Windup' || a.action === 'Rush')) {
           c.save();
           c.translate(Math.round(a.x*32),Math.round(a.y*32));

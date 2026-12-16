@@ -344,4 +344,16 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: 162 项单测通过，包含经典模式隔离、突进预警与受击打断、墙体、破甲和快照。网页和微信构建及资源核对通过。三引擎分别开四席异变回环房，各房在 114、114、115 帧的四份怪物数组相同，含 runner、shell、zombie。六角色渲染不同，六种触控模拟尺寸同排显示。原有四席、双人重连重赛、十槽、设置和微信横竖屏模拟通过。桌面与手机模拟选角截图及人工摆放的怪物对照画面仅存 .local。
 - Links: W-012
 
+## TR-20261216-006
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T15:57:28+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: fbdf749f302b062c5918c88f9ecf9758f75ad3c3 (dirty working tree)
+- Work: W-013
+- Procedure: npm test、npm run build:remake、build:wechat、test:bundles、node --experimental-transform-types tests/mutant-waves.mjs。tests/mutants.py 默认与 MUTANT_LEVEL=5（ENGINE 分别为 chromium、firefox、webkit），另跑 characters.py、touch.py、settings.py、slots.py、browsers.py、wechat.py、online.py。
+- Result: Passed
+- Evidence: 164 项单测和双平台构建、资源核对通过。18 图各 1100 帧，四静止保护席均观察到五种怪和 Rally，最多 58 个敌人。异变首波四席第 114 帧一致。第 10 波三引擎各房四席于 151、152、153 帧分别一致，含 herald。八角色画面、六种触控尺寸、十槽、联机重连重赛、微信模拟通过。画面对照使用本地人工摆放场景，未测公网真机。
+- Links: W-013
+
 <!-- project-plan-orchestrator:tests:end -->

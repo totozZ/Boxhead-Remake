@@ -184,9 +184,13 @@
     }
     .portrait.costume { background-size: 295%; background-position: 50% 44%; background-color: #30303c; image-rendering: pixelated; }
     #mutants { font-size: 12px; color: #ffd175; text-align: center; }
+    @media (max-width: 670px), (max-height: 540px) {
+      #characters { display: grid; grid-template-columns: repeat(4, 1fr); }
+      #characters .portrait { width: clamp(40px, 14vmin, 54px); }
+    }
     @media (max-width: 410px), (max-height: 360px) {
       #panel #characters label { padding-inline: 1px; font-size: 10px; }
-      #characters .portrait { width: 13vmin; }
+
     }
     #partner .portrait { width: 32px; }
     @media (max-height: 680px) {
@@ -490,7 +494,7 @@
       <div id="panel">
         <strong>LOADING</strong>
         <div id="summary"></div>
-        <div id="mutants" hidden>异变 · 粉环收紧时打断疾行者，铁壳变绿后会加速</div>
+        <div id="mutants" hidden>粉环提示突进，铁壳变绿后加速<br>第 2 波起，紫色鼓舞者会加速附近的普通僵尸</div>
         <div id="roster" hidden><label>我的角色<select id="my-character"></select></label><b id="teammate"></b></div>
         <div id="network" hidden>
           <select id="capacity" aria-label="房间人数上限（含房主）">

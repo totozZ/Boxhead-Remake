@@ -10,7 +10,7 @@ it('accepts shared room numbers and canonical invitations including leading zero
 });
 
 it('rejects malformed, ambiguous and out-of-range invites', () => {
-  for (const value of ['','010','0101234567','194123456','015123456','?room=18',
+  for (const value of ['','010','0101234567','194123456','016123456','?room=18',
     '?online=010123456&online=181123456','?online=010123456&room=010123456',
     'file:///home?online=010123456','https://example.org/#?online=010123456',
     ' '.repeat(512)+'010123456']) expect(inviteCode(value)).toBe('');

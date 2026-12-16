@@ -9,12 +9,12 @@ with sync_playwright() as pw:
     page.goto("http://127.0.0.1:5174/")
     page.locator('#modes a[href="?mode=solo"]').click()
     choices = page.locator("#characters label")
-    expect(choices).to_have_count(6)
+    expect(choices).to_have_count(8)
     frames = set()
     for label in choices.all():
         label.click()
         frames.add(page.locator("canvas").first.evaluate("canvas => canvas.toDataURL()"))
-    assert len(frames) == 6
+    assert len(frames) == 8
     page.locator("button").click()
     page.keyboard.down("ArrowLeft")
     page.wait_for_timeout(300)
@@ -36,5 +36,5 @@ with sync_playwright() as pw:
     expect(selected).to_be_checked()
     assert "room=18" in page.url and "character=GIJOE" in page.url
     assert not errors, errors
-    print("Six distinct player renders, pause, keyboard, restart and map selection passed")
+    print("Eight distinct player renders, pause, keyboard, restart and map selection passed")
     browser.close()

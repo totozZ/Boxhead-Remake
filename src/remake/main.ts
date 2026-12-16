@@ -4,7 +4,7 @@ import { bindFeedback } from './feedback';
 import { MovementPreview, MotionStats, SceneMotion } from './prediction';
 import { FrameMeter } from './frame-meter';
 import { inviteCode, roomPrefix, validRoom } from './invite';
-import { captions, isCharacter } from './characters';
+import { baseCharacters, captions, isCharacter } from './characters';
 import { applySnapshot } from './snapshot';
 import { bindTouch } from './browser-touch';
 import { bindControls, keyName } from './controls';
@@ -260,7 +260,7 @@ async function boot() {
   }
   function setPortrait(card: HTMLElement, index: number) {
     const character = characters[index];
-    const custom = character === 'Frost' || character === 'Ember';
+    const custom = index >= baseCharacters.length;
     card.classList.toggle('costume', custom);
     card.style.backgroundImage = custom
       ? 'url(' + renderer.portrait(character).toDataURL() + ')'
@@ -279,7 +279,7 @@ async function boot() {
   partnerChoice.prepend(partnerCard);
   function updateLinks() {
     setPortrait(partnerCard,skin2.selectedIndex);
-    document.querySelector<HTMLElement>('#mutants')!.hidden = mode.value === 'duel' || difficulty.value !== '4';
+    document.querySelector<HTMLElement>('#mutants')!.hidden = mode.value === 'duel' || !('mutants' in difficulties[difficulty.selectedIndex]);
     if (!game.ticks && !replay && !online) button.textContent = mode.value === 'coop' ? '开始本地合作' : '开始游戏';
     network.hidden = online || mode.value !== 'coop' || (!!game.ticks && !game.result);
     document.querySelector<HTMLAnchorElement>('#host')!.href = roomURL(String(number).padStart(2, '0') + difficulty.value) + '&capacity=' + capacity.value;
