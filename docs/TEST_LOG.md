@@ -284,4 +284,40 @@ Automated and manual verification evidence. Allowed results: Blocked, Failed, N/
 - Evidence: 156 项。Chromium 音频时钟就绪后手枪单发 1/1、连发 4/4，UZI 8/8 和 16/16，自然结束与消耗一致，UZI 峰值 0.599 和 0.637。四席混合播放暂停前 Chromium 和 Firefox 各结束 11 和 23 次，未重启，静音续局通过。Chromium 禁用 Web Audio 冷启动 8/8 和 15/15。三引擎四席操作及十槽通过。
 - Links: W-011
 
+## TR-20261216-001
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T15:26:42+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 038bbffd951d5863b455221f98a02b492b1d39a1 (dirty working tree)
+- Work: W-011
+- Procedure: Windows Playwright WebKit 独立服务运行 tests/audio_fallback.py，另用 AUDIO_STALL=1 模拟首声时钟不走
+- Result: Failed
+- Evidence: 中间方案原通道恢复曾有 8 次只结束 7 次。早期切换通道方案一次模拟故障高速档触发 15 次仅结束 12 次，最长 659 ms。并行运行时还出现短至 67 ms 的异常结束。增加时长下限、限制只切换到预热通道并回收失效通道后另测。
+- Links: W-011
+
+## TR-20261216-002
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T15:28:55+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 038bbffd951d5863b455221f98a02b492b1d39a1 (dirty working tree)
+- Work: W-011
+- Procedure: Windows Playwright WebKit 26.4 本地独立服务，AUDIO_BROWSER=webkit 运行 tests/audio_fallback.py，AUDIO_STALL=1 和 0 交替各三轮，每轮单人冷启动两档
+- Result: Passed
+- Evidence: 最终版正常 70/70 自然结束，最长 358 ms。模拟首声时钟停住 70/70 自然结束，合计 8 次换通道（含 6 次注入），最长 497 ms，两组均无忙通道重启。仅媒体事件和时钟，未测 Safari 实机。
+- Links: W-011
+
+## TR-20261216-003
+
+- Date: 2026-12-16
+- Timestamp: 2026-12-16T15:30:17+08:00
+- Environment: Windows 11; Python 3.14.5; AMD64
+- Revision: 038bbffd951d5863b455221f98a02b492b1d39a1 (dirty working tree)
+- Work: W-011
+- Procedure: npm test、npm run build:remake、python tests/pistol.py、独立服务三引擎 tests/mixed_audio.py、Chromium AUDIO_STALL=1 tests/audio_fallback.py。本轮另跑 browsers.py、slots.py、loading.py、latency.py
+- Result: Passed
+- Evidence: 158 项单测和构建通过。Chromium 录音手枪 1/1、4/4 和 UZI 8/8、16/16，UZI 峰值 0.587、0.602。四席混音暂停前 Chromium 结束 11 次、Firefox 22 次、WebKit 两轮 11 和 10 次，均无播放中重启，静音续局通过。Chromium 注入停顿后 8/8 和 15/15。三引擎四席操作、十槽、加载、模拟 500 ms RTT 和抖动通过。
+- Links: W-011
+
 <!-- project-plan-orchestrator:tests:end -->

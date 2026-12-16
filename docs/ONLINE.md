@@ -46,7 +46,9 @@
 
 等好友加入、等队友准备、暂停续局和结算再开时，都可以点“取消准备”留在房间。开局前或结算后撤回可重新选角，暂停续局时撤回仍保留本局角色。两人几乎同时操作时以服务端收到消息的顺序为准。如果已经开局，迟到的取消请求会被忽略，需要暂停请使用暂停键。
 
-在本机 5174 上，python tests/pistol.py 捕获 Chromium 游戏音轨。python tests/mixed_audio.py 用四席验证混合连发、暂停和静音，python tests/audio_fallback.py 强制禁用 Web Audio 验证备用通道。后两项可设置 AUDIO_BROWSER 为 chromium、firefox 或 webkit。Windows 测试版 WebKit 备用音频仍不稳定，详见 [W-011](work/W-011.md)。
+在本机 5174 上，python tests/pistol.py 捕获 Chromium 游戏音轨。python tests/mixed_audio.py 用四席验证混合连发、暂停和静音，python tests/audio_fallback.py 强制禁用 Web Audio 验证备用通道。后两项可设置 AUDIO_BROWSER 为 chromium、firefox 或 webkit。设置 AUDIO_STALL=1 后运行 audio_fallback.py 可模拟首个 UZI 播放时钟停在零。脚本检查换通道后实际结束次数、播放总时长以及是否重启仍在播放的通道。模拟结果与真实 Safari 听感分开记录，详见 [W-011](work/W-011.md)。
+
+没有 Web Audio 时，非静音加载会为连发预热媒体通道，最多等待 1.8 秒。若 UZI 起音时钟连续两次停在同一位置，尝试从该位置切换到空闲的预热通道一次。暂停和静音会撤销待处理的恢复操作。
 
 ## 独立 Node 服务
 

@@ -211,6 +211,7 @@ async function boot() {
     status.title = '音频播放被阻止';
   });
   bindAudio(mixer);
+  await mixer.warmup(online);
   equalSpeed.onchange = spread.onchange = () => mixer.play(564);
   const nav = document.querySelector('nav')!;
   for (const [id, label] of levels) {
@@ -625,7 +626,7 @@ async function boot() {
           pressed.clear();
           if (!net && game.result) ending++;
           fire = false;
-          if (!net) mixer.playFrame(game.sounds);
+          if (!net) mixer.playFrame(game.sounds, game.ticks / game.rate);
         }
         if (!net) drawScene();
         if (ending >= 16) show(game.result, '重新开始');
@@ -749,7 +750,7 @@ async function boot() {
         // Multiple packets delivered together only need one canvas paint.
         if (running && !document.hidden) needsDraw = true;
         else draw();
-        if (running && !document.hidden) mixer.playFrame(game.sounds);
+        if (running && !document.hidden) mixer.playFrame(game.sounds, game.ticks / game.rate);
       },
     });
   } else show('', game.ticks ? '继续回放后的游戏' : '开始游戏');

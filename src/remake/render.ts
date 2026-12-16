@@ -62,7 +62,10 @@ export async function load(number = 12, online = false) {
         const sound = lazy ? new Audio() : new Audio(path + file);
         if (lazy) {
           sound.preload = 'none';
-          sound.src = path + file;
+          // Some media backends allocate a decoder on src assignment even with preload=none.
+          if (typeof AudioContext === 'undefined') {
+            sound.dataset.pendingSrc = path + file;
+          } else sound.src = path + file;
         }
         audio[+id] = sound;
         return;
